@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// RatnaSagar Mangoes — Production Firestore Security Rules
+// Deploy with: firebase deploy --only firestore:rules
+//
+// Set the owner admin custom claim once via Firebase Admin SDK:
+//   admin.auth().setCustomUserClaims('<OWNER_UID>', { admin: true })
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    // Live mango prices, discount %, and stock flags
+    // Public can read; ONLY admin can update
+    match /settings/pricing {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // User profiles — strictly owner or admin
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // User carts — strictly owner
+    match /carts/{userId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Orders:
+    // - Signed-in customers can create their own order and read only their orders
+    // - Customers can ONLY submit post-delivery feedback on their own delivered order
+    // - ONLY admin can view all orders and update delivery status
+    match /orders/{orderId} {
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'placed'
+        && request.resource.data.paymentMode == 'online';
+
+      allow read: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'delivered'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback'])
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Enquiries (Contact form, Corporate & Other-city requests)
+    // Anyone can submit; ONLY admin can read/update/delete
+    match /enquiries/{enquiryId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

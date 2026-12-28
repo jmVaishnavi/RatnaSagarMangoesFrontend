@@ -3,16 +3,19 @@ import { motion } from 'framer-motion'
 import { MANGO_SIZES, PRODUCTS, formatINR, getUnitPrice } from '../data/products'
 import { useCart } from '../context/CartContext'
 import { useLocationContext } from '../context/LocationContext'
+import { usePricing } from '../context/PricingContext'
 
 export default function CrowdCalculator() {
   const [people, setPeople] = useState(6)
   const [size, setSize] = useState('Medium')
   const { addItem } = useCart()
   const { isServiceable, openPicker, district } = useLocationContext()
+  const { getPriceInfo } = usePricing()
 
   const alphonso = PRODUCTS[0]
   const sizeInfo = alphonso.sizes[size]
-  const unitPrice = getUnitPrice(alphonso, size, district)
+  const priceInfo = getPriceInfo('alphonso', size, district, getUnitPrice(alphonso, size, district))
+  const unitPrice = priceInfo.final
   // Estimate ~2.5 mangoes per person for a week of enjoyment
   const totalMangoes = Math.ceil(people * 2.5)
   const dozensNeeded = Math.max(1, Math.ceil(totalMangoes / 12))

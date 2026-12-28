@@ -6,14 +6,26 @@ import { TRUST_ITEMS } from '../data/siteContent'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useLocationContext } from '../context/LocationContext'
+import { usePricing, applyDiscount } from '../context/PricingContext'
 import JarCutout from './JarCutout'
 
 export default function Pricing() {
   const { addItem } = useCart()
   const { isAuthenticated } = useAuth()
   const { district, isServiceable, openPicker } = useLocationContext()
+  const { config } = usePricing()
   const navigate = useNavigate()
-  const bundles = getPricingBundles(district)
+  const bundles = getPricingBundles(district).map((b) => {
+    const info = applyDiscount(b.price, config)
+    return {
+      ...b,
+      price: info.final,
+      originalPrice: info.original,
+      hasDiscount: info.hasDiscount,
+      badge: info.hasDiscount ? `${info.discountPercent}% OFF` : b.badge,
+      cartProduct: { ...b.cartProduct, price: info.final },
+    }
+  })
 
   const handlePlanClick = (plan) => {
     if (!isServiceable) {
@@ -132,8 +144,19 @@ export default function Pricing() {
                 )}
               </div>
 
-              <div className="font-editorial text-[52px] leading-none tracking-[-0.03em] tabular-nums">
-                {formatINR(plan.price)}
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <div className="font-editorial text-[52px] leading-none tracking-[-0.03em] tabular-nums">
+                  {formatINR(plan.price)}
+                </div>
+                {plan.hasDiscount && (
+                  <span
+                    className={`text-[18px] font-medium line-through tabular-nums ${
+                      plan.featured ? 'text-[#CBBBA8]' : 'text-[#66584D]'
+                    }`}
+                  >
+                    {formatINR(plan.originalPrice)}
+                  </span>
+                )}
               </div>
               <p
                 className={`mt-2 text-[16px] ${

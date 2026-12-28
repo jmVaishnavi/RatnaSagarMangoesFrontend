@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
@@ -17,8 +18,52 @@ import Orders from './pages/Orders'
 import Profile from './pages/Profile'
 import InfoPage from './pages/InfoPage'
 
+// Code-split Admin Console: customers never download admin JS bundles
+const AdminLayout = lazy(() => import('./admin/AdminLayout'))
+const AdminLoginPage = lazy(() => import('./admin/AdminLoginPage'))
+const AdminOverviewPage = lazy(() => import('./admin/OverviewPage'))
+const AdminAnalyticsPage = lazy(() => import('./admin/AnalyticsPage'))
+const AdminOrdersPage = lazy(() => import('./admin/OrdersPage'))
+const AdminPricingPage = lazy(() => import('./admin/PricingPage'))
+const AdminEnquiriesPage = lazy(() => import('./admin/EnquiriesPage'))
+
+function AdminLoadingFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#EBE7DC] text-[#2C1A10]">
+      <div className="flex flex-col items-center gap-3">
+        <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#D6CEBF] border-t-[#E8AB37]" />
+        <p className="text-[14px] font-semibold text-[#6B3E26]">Loading console...</p>
+      </div>
+    </div>
+  )
+}
+
 export default function App() {
   const { pathname } = useLocation()
+  const isAdminRoute = pathname.startsWith('/admin')
+
+  // Standalone lazy-loaded Admin Console (separate header, footer & auth session)
+  if (isAdminRoute) {
+    return (
+      <>
+        <ScrollToTop />
+        <Suspense fallback={<AdminLoadingFallback />}>
+          <Routes>
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="analytics" element={<AdminAnalyticsPage />} />
+              <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="pricing" element={<AdminPricingPage />} />
+              <Route path="enquiries" element={<AdminEnquiriesPage />} />
+            </Route>
+            <Route path="*" element={<AdminLoginPage />} />
+          </Routes>
+        </Suspense>
+      </>
+    )
+  }
+
   const hasInlineFooter =
     pathname === '/' ||
     pathname.startsWith('/shop') ||
@@ -45,27 +90,27 @@ export default function App() {
       <main className="flex-1 bg-[#EBE7DC]">
         <PageTransition key={pathname}>
           <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/shop" element={<Shop />} />
-          <Route path="/shop/:slug" element={<ProductDetails />} />
-          <Route path="/story" element={<OurStory />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="/login" element={<Auth initialMode="login" />} />
-          <Route path="/signup" element={<Auth initialMode="signup" />} />
-          <Route path="/checkout" element={<Checkout />} />
-          <Route path="/orders" element={<Orders />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route
-            path="/shipping-and-returns"
-            element={<InfoPage page="shipping" />}
-          />
-          <Route
-            path="/connect-your-store"
-            element={<InfoPage page="connect" />}
-          />
-          <Route path="/style-guide" element={<InfoPage page="style" />} />
-          <Route path="/privacy" element={<InfoPage page="privacy" />} />
-          <Route path="/terms" element={<InfoPage page="terms" />} />
+            <Route path="/" element={<Home />} />
+            <Route path="/shop" element={<Shop />} />
+            <Route path="/shop/:slug" element={<ProductDetails />} />
+            <Route path="/story" element={<OurStory />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/login" element={<Auth initialMode="login" />} />
+            <Route path="/signup" element={<Auth initialMode="signup" />} />
+            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/orders" element={<Orders />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route
+              path="/shipping-and-returns"
+              element={<InfoPage page="shipping" />}
+            />
+            <Route
+              path="/connect-your-store"
+              element={<InfoPage page="connect" />}
+            />
+            <Route path="/style-guide" element={<InfoPage page="style" />} />
+            <Route path="/privacy" element={<InfoPage page="privacy" />} />
+            <Route path="/terms" element={<InfoPage page="terms" />} />
             <Route path="*" element={<Home />} />
           </Routes>
         </PageTransition>

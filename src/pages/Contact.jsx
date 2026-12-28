@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Check, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { buildCorporateWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig'
+import { enquiryService } from '../services/firebaseService'
 import Footer from '../components/Footer'
 import { GlidePanel, GlideStack } from '../components/GlidePanel'
 
@@ -12,7 +13,7 @@ export default function Contact() {
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
       setError('Please fill in your name, email, and message.')
@@ -23,6 +24,12 @@ export default function Contact() {
       return
     }
     setError('')
+    await enquiryService.create({
+      type: 'Contact',
+      name: form.name,
+      email: form.email,
+      message: form.message,
+    })
     setSent(true)
     setForm({ name: '', email: '', message: '' })
   }

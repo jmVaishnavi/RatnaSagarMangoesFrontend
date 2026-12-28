@@ -7,6 +7,7 @@ import { MessageCircle } from 'lucide-react'
 import { MANGO_SIZES, PRODUCTS, formatINR, getUnitPrice } from '../data/products'
 import { useCart } from '../context/CartContext'
 import { useLocationContext } from '../context/LocationContext'
+import { usePricing } from '../context/PricingContext'
 import { buildOtherCityWhatsAppUrl } from '../config/siteConfig'
 import JarCutout from './JarCutout'
 
@@ -20,6 +21,7 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
   const timerRef = useRef(null)
   const { addItem } = useCart()
   const { isServiceable, openPicker, customCity, district } = useLocationContext()
+  const { getPriceInfo } = usePricing()
 
   useEffect(() => {
     if (globalSize) setSize(globalSize)
@@ -32,7 +34,10 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
   }, [])
 
   const sizeInfo = product.sizes[size] || product.sizes.Medium
-  const unitPrice = getUnitPrice(product, size, district)
+  const fallbackPrice = getUnitPrice(product, size, district)
+  const priceInfo = getPriceInfo(product.id, size, district, fallbackPrice)
+  const unitPrice = priceInfo.final
+  const inStock = priceInfo.inStock
 
   const handleAdd = () => {
     if (!isServiceable) {
@@ -67,9 +72,20 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
       {/* Top Meta Row */}
       <div className="flex items-center justify-between gap-2 text-[15px]">
         <span className="font-semibold text-[#6B3E26]">{product.number}</span>
-        <span className="rounded-full bg-[#E1EAE0] px-3 py-1 text-[12px] font-semibold text-[#234B26]">
-          {product.badge}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {priceInfo.hasDiscount && (
+            <span className="rounded-full bg-[#E8AB37] px-2.5 py-1 text-[11px] font-bold text-[#2C1A10]">
+              {priceInfo.discountPercent}% OFF
+            </span>
+          )}
+          <span
+            className={`rounded-full px-3 py-1 text-[12px] font-semibold ${
+              inStock ? 'bg-[#E1EAE0] text-[#234B26]' : 'bg-[#F4D8CC] text-[#9E2711]'
+            }`}
+          >
+            {inStock ? product.badge : 'Sold out'}
+          </span>
+        </div>
       </div>
 
       {/* Mango Link: exact Framer hover -> translateY(-6px) scale(1.1) */}
@@ -148,20 +164,28 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
       {/* Bottom Row: Price + Add Button (or WhatsApp when Other city selected) */}
       <div className="mt-auto flex items-center justify-between gap-3 pt-2">
         <div>
-          <span className="font-editorial-semi text-[28px] leading-none text-[#2C1A10] tabular-nums">
-            {formatINR(unitPrice)}
-          </span>
-          <span className="ml-1 text-[13px] text-[#66584D]">/ doz</span>
+          <div className="flex items-baseline gap-2">
+            <span className="font-editorial-semi text-[28px] leading-none text-[#2C1A10] tabular-nums">
+              {formatINR(unitPrice)}
+            </span>
+            {priceInfo.hasDiscount && (
+              <span className="text-[14px] font-medium text-[#66584D] line-through tabular-nums">
+                {formatINR(priceInfo.original)}
+              </span>
+            )}
+          </div>
+          <span className="text-[13px] text-[#66584D]">/ dozen</span>
         </div>
 
         {isServiceable ? (
           <button
             type="button"
+            disabled={!inStock}
             onClick={handleAdd}
             aria-live="polite"
-            className="btn-gold h-[50px] min-w-[96px] cursor-pointer px-6 text-[16px]"
+            className="btn-gold h-[50px] min-w-[96px] cursor-pointer px-6 text-[16px] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {added ? 'Added' : 'Add'}
+            {!inStock ? 'Sold out' : added ? 'Added' : 'Add'}
           </button>
         ) : (
           <a

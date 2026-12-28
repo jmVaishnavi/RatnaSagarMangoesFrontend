@@ -6,6 +6,7 @@ import { MANGO_SIZES, PRODUCTS, formatINR, getProductBySlug, getUnitPrice } from
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import { useLocationContext } from '../context/LocationContext'
+import { usePricing } from '../context/PricingContext'
 import { buildOtherCityWhatsAppUrl } from '../config/siteConfig'
 import JarCutout from '../components/JarCutout'
 import Footer from '../components/Footer'
@@ -19,10 +20,12 @@ export default function ProductDetails() {
   const { addItem } = useCart()
   const { isAuthenticated } = useAuth()
   const { district, isServiceable, openPicker, customCity } = useLocationContext()
+  const { getPriceInfo } = usePricing()
   const navigate = useNavigate()
 
   const sizeInfo = product.sizes[size] || product.sizes.Medium
-  const unitPrice = getUnitPrice(product, size, district)
+  const priceInfo = getPriceInfo(product.id, size, district, getUnitPrice(product, size, district))
+  const unitPrice = priceInfo.final
   const related = PRODUCTS.filter((p) => p.id !== product.id)
 
   const buildCartItem = () => ({
@@ -127,10 +130,22 @@ export default function ProductDetails() {
 
               <h1 className="type-h2 mt-3 text-[#2C1A10]">{product.name}</h1>
 
-              <p className="mt-4 font-editorial-semi text-[44px] leading-none text-[#2C1A10] tabular-nums">
-                {formatINR(unitPrice)}
-                <span className="ml-2 text-[18px] font-medium text-[#66584D]">/ dozen</span>
-              </p>
+              <div className="mt-4 flex flex-wrap items-baseline gap-3">
+                <p className="font-editorial-semi text-[44px] leading-none text-[#2C1A10] tabular-nums">
+                  {formatINR(unitPrice)}
+                  <span className="ml-2 text-[18px] font-medium text-[#66584D]">/ dozen</span>
+                </p>
+                {priceInfo.hasDiscount && (
+                  <>
+                    <span className="text-[20px] font-medium text-[#66584D] line-through tabular-nums">
+                      {formatINR(priceInfo.original)}
+                    </span>
+                    <span className="rounded-full bg-[#E8AB37] px-3 py-1 text-[12px] font-bold text-[#2C1A10]">
+                      {priceInfo.discountPercent}% OFF
+                    </span>
+                  </>
+                )}
+              </div>
 
               <p className="mt-5 max-w-[500px] text-[18px] leading-[1.55] text-[#66584D]">
                 {product.description}

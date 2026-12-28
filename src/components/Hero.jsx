@@ -5,6 +5,7 @@ import { MapPin, ShieldCheck } from 'lucide-react'
 import { HERO_MANGO_IMAGE } from '../data/products'
 import { useAuth } from '../context/AuthContext'
 import { useLocationContext } from '../context/LocationContext'
+import { usePricing } from '../context/PricingContext'
 import JarCutout from './JarCutout'
 
 const TITLE_WORDS = ['Taste', 'the', 'Sweetness', 'of', 'Konkan.']
@@ -13,6 +14,7 @@ export default function Hero() {
   const sectionRef = useRef(null)
   const { isAuthenticated } = useAuth()
   const { district, openPicker } = useLocationContext()
+  const { getPriceInfo } = usePricing()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -70,7 +72,13 @@ export default function Hero() {
     }
   }
 
-  const startingPrice = district === 'Bangalore' ? '₹1,000' : '₹650'
+  const startingPriceInfo = getPriceInfo(
+    'alphonso',
+    'Small',
+    district,
+    district === 'Bangalore' ? 1000 : 650
+  )
+  const startingPrice = `₹${startingPriceInfo.final.toLocaleString('en-IN')}`
 
   return (
     <section
