@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
   Package,
   Star,
   Truck,
-  ArrowRight,
+  User,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { ORDER_STATUSES, orderService } from '../services/firebaseService'
@@ -179,9 +180,15 @@ export default function Orders() {
               Track every RatnaSagar Mangoes crate from order placed through delivery and leave feedback.
             </p>
           </div>
-          <Link to="/shop" className="btn-crate-outline h-[48px] px-6 text-[15px]">
-            Order more mangoes
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link to="/profile" className="btn-crate-outline h-[48px] px-5 text-[15px]">
+              <User size={16} />
+              <span>My profile</span>
+            </Link>
+            <Link to="/shop" className="btn-gold h-[48px] px-6 text-[15px]">
+              Order more
+            </Link>
+          </div>
         </div>
 
         {/* Success banner right after online checkout */}

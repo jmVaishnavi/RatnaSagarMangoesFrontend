@@ -138,6 +138,14 @@ export default function Navbar() {
                       <Package size={16} className="text-[#6B3E26]" />
                       <span>My Orders</span>
                     </Link>
+                    <Link
+                      to="/profile"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-[12px] px-3 py-2.5 text-left text-[15px] font-medium text-[#2C1A10] transition-colors hover:bg-[#EBE7DC]"
+                    >
+                      <User size={16} className="text-[#6B3E26]" />
+                      <span>My Profile</span>
+                    </Link>
                     <button
                       type="button"
                       onClick={handleLogout}
@@ -254,6 +262,14 @@ export default function Navbar() {
                     >
                       <Package size={17} />
                       <span>My Orders &amp; Tracking</span>
+                    </Link>
+                    <Link
+                      to="/profile"
+                      onClick={() => setMobileOpen(false)}
+                      className="btn-crate-outline h-[44px] w-full text-[15px]"
+                    >
+                      <User size={16} />
+                      <span>My Profile &amp; Password</span>
                     </Link>
                   </div>
                 ) : (

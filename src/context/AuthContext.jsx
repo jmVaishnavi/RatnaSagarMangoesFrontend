@@ -23,6 +23,35 @@ export function AuthProvider({ children }) {
     setUser(null)
   }, [])
 
+  const updateProfile = useCallback(
+    async (payload) => {
+      const res = await authService.updateProfile({
+        userId: user?.id,
+        ...payload,
+      })
+      if (res.ok) setUser(res.user)
+      return res
+    },
+    [user?.id]
+  )
+
+  const changePassword = useCallback(
+    async ({ currentPassword, newPassword }) => {
+      return authService.changePassword({
+        userId: user?.id,
+        currentPassword,
+        newPassword,
+      })
+    },
+    [user?.id]
+  )
+
+  const deleteAccount = useCallback(async () => {
+    const res = await authService.deleteAccount(user?.id)
+    if (res.ok) setUser(null)
+    return res
+  }, [user?.id])
+
   return (
     <AuthContext.Provider
       value={{
@@ -31,6 +60,9 @@ export function AuthProvider({ children }) {
         login,
         signup,
         logout,
+        updateProfile,
+        changePassword,
+        deleteAccount,
       }}
     >
       {children}

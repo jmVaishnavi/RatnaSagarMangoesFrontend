@@ -1,14 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { ArrowUp, ArrowUpRight, Mail, MapPin, Phone } from 'lucide-react'
 import { buildCorporateWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig'
 import footerBannerImg from '../assets/footer-orchard-banner.webp'
 import footerLogoImg from '../assets/logo-footer.webp'
-
-gsap.registerPlugin(ScrollTrigger)
 
 const TICKER_ITEMS = [
   'GI-Tagged Ratnagiri Alphonso',
@@ -76,13 +73,12 @@ export default function Footer() {
   const bgScale = useTransform(scrollYProgress, [0, 1], [1.08, 1])
 
   useEffect(() => {
+    const el = footerRef.current
+    if (!el) return
+
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
-        scrollTrigger: {
-          trigger: footerRef.current,
-          start: 'top 90%',
-          toggleActions: 'play none none reset',
-        },
+        paused: true,
       })
 
       tl.fromTo(
@@ -141,6 +137,24 @@ export default function Footer() {
           { y: 0, opacity: 1, duration: 0.5, ease: 'power2.out' },
           '-=0.25'
         )
+
+      // Use IntersectionObserver so footer text animations trigger & replay reliably
+      // on EVERY page — including short/dynamic pages like /orders even after async height changes.
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              tl.restart()
+            } else if (entry.boundingClientRect.top > window.innerHeight * 0.85) {
+              tl.pause(0)
+            }
+          })
+        },
+        { threshold: 0.06 }
+      )
+      io.observe(el)
+
+      return () => io.disconnect()
     }, footerRef)
 
     return () => ctx.revert()

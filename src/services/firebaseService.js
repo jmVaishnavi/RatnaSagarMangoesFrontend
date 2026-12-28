@@ -99,7 +99,15 @@ export const authService = {
       createdAt: new Date().toISOString(),
     }
     writeJSON(USERS_KEY, [...users, newUser])
-    const sessionUser = { id: newUser.id, name: newUser.name, email: newUser.email }
+    const sessionUser = {
+      id: newUser.id,
+      name: newUser.name,
+      email: newUser.email,
+      phone: '',
+      defaultAddress: '',
+      defaultCity: 'Pune',
+      pincode: '',
+    }
     writeJSON(SESSION_KEY, sessionUser)
     return { ok: true, user: sessionUser }
   },
@@ -118,9 +126,122 @@ export const authService = {
     if (!match || match.password !== password) {
       return { ok: false, error: 'Invalid email or password. Need an account? Sign up first.' }
     }
-    const sessionUser = { id: match.id, name: match.name, email: match.email }
+    const sessionUser = {
+      id: match.id,
+      name: match.name,
+      email: match.email,
+      phone: match.phone || '',
+      defaultAddress: match.defaultAddress || '',
+      defaultCity: match.defaultCity || 'Pune',
+      pincode: match.pincode || '',
+    }
     writeJSON(SESSION_KEY, sessionUser)
     return { ok: true, user: sessionUser }
+  },
+
+  async updateProfile({ userId, name, phone, defaultAddress, defaultCity, pincode }) {
+    const cleanName = (name || '').trim()
+    const cleanPhone = (phone || '').trim()
+    const cleanAddress = (defaultAddress || '').trim()
+    const cleanCity = defaultCity || 'Pune'
+    const cleanPincode = (pincode || '').trim()
+
+    if (cleanName.length < 2) {
+      return { ok: false, error: 'Please enter a valid full name (at least 2 characters).' }
+    }
+
+    // FIREBASE_CONNECT:
+    // if (auth?.currentUser) {
+    //   await updateProfile(auth.currentUser, { displayName: cleanName })
+    // }
+    // if (db && userId) {
+    //   await updateDoc(doc(db, 'users', userId), {
+    //     name: cleanName, phone: cleanPhone, defaultAddress: cleanAddress,
+    //     defaultCity: cleanCity, pincode: cleanPincode, updatedAt: serverTimestamp(),
+    //   })
+    // }
+
+    const users = readJSON(USERS_KEY, [])
+    let updatedUser = null
+    const nextUsers = users.map((u) => {
+      if (u.id === userId) {
+        updatedUser = {
+          ...u,
+          name: cleanName,
+          phone: cleanPhone,
+          defaultAddress: cleanAddress,
+          defaultCity: cleanCity,
+          pincode: cleanPincode,
+        }
+        return updatedUser
+      }
+      return u
+    })
+    writeJSON(USERS_KEY, nextUsers)
+
+    const currentSession = readJSON(SESSION_KEY, {}) || {}
+    const sessionUser = {
+      ...currentSession,
+      id: updatedUser?.id || currentSession.id || userId,
+      name: cleanName,
+      email: updatedUser?.email || currentSession.email || '',
+      phone: cleanPhone,
+      defaultAddress: cleanAddress,
+      defaultCity: cleanCity,
+      pincode: cleanPincode,
+    }
+    writeJSON(SESSION_KEY, sessionUser)
+    return { ok: true, user: sessionUser }
+  },
+
+  async changePassword({ userId, currentPassword, newPassword }) {
+    if (!currentPassword) {
+      return { ok: false, error: 'Please enter your current password.' }
+    }
+    if (!newPassword || newPassword.length < 6) {
+      return { ok: false, error: 'New password must be at least 6 characters long.' }
+    }
+    if (currentPassword === newPassword) {
+      return { ok: false, error: 'New password must be different from your current password.' }
+    }
+
+    // FIREBASE_CONNECT:
+    // if (auth?.currentUser) {
+    //   const cred = EmailAuthProvider.credential(auth.currentUser.email, currentPassword)
+    //   await reauthenticateWithCredential(auth.currentUser, cred)
+    //   await updatePassword(auth.currentUser, newPassword)
+    //   return { ok: true }
+    // }
+
+    const users = readJSON(USERS_KEY, [])
+    const target = users.find((u) => u.id === userId)
+    if (!target) {
+      return { ok: false, error: 'Account not found. Please log in again.' }
+    }
+    if (target.password !== currentPassword) {
+      return { ok: false, error: 'Your current password is incorrect.' }
+    }
+    const nextUsers = users.map((u) =>
+      u.id === userId ? { ...u, password: newPassword } : u
+    )
+    writeJSON(USERS_KEY, nextUsers)
+    return { ok: true }
+  },
+
+  async deleteAccount(userId) {
+    // FIREBASE_CONNECT:
+    // if (auth?.currentUser) await deleteUser(auth.currentUser)
+    const users = readJSON(USERS_KEY, [])
+    writeJSON(
+      USERS_KEY,
+      users.filter((u) => u.id !== userId)
+    )
+    try {
+      localStorage.removeItem(SESSION_KEY)
+    } catch {
+      // Ignore
+    }
+    return { ok: true }
   },
 
   async logout() {

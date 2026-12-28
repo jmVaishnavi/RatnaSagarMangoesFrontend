@@ -14,6 +14,7 @@ import Contact from './pages/Contact'
 import Auth from './pages/Auth'
 import Checkout from './pages/Checkout'
 import Orders from './pages/Orders'
+import Profile from './pages/Profile'
 import InfoPage from './pages/InfoPage'
 
 export default function App() {
@@ -28,6 +29,7 @@ export default function App() {
       '/signup',
       '/checkout',
       '/orders',
+      '/profile',
       '/shipping-and-returns',
       '/connect-your-store',
       '/style-guide',
@@ -52,6 +54,7 @@ export default function App() {
           <Route path="/signup" element={<Auth initialMode="signup" />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/orders" element={<Orders />} />
+          <Route path="/profile" element={<Profile />} />
           <Route
             path="/shipping-and-returns"
             element={<InfoPage page="shipping" />}
