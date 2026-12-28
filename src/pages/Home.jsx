@@ -11,6 +11,7 @@ import Pricing from '../components/Pricing'
 import FAQ from '../components/FAQ'
 import Newsletter from '../components/Newsletter'
 import CorporateOrders from '../components/CorporateOrders'
+import Footer from '../components/Footer'
 import { GlidePanel, GlideStack } from '../components/GlidePanel'
 
 export default function Home() {
@@ -65,10 +66,42 @@ export default function Home() {
         <CookingStory />
         <Comparison />
         <Pricing />
-         <Newsletter />
-        <FAQ />
-       
       </div>
+
+      {/* Bottom GlidePanel stack: Newsletter -> FAQ -> Footer */}
+      <GlideStack>
+        <GlidePanel
+          id="glide-newsletter"
+          zIndex={28}
+          bgClass="bg-[#EBE7DC]"
+          scrimOnCover
+          scaleOnCover
+          nextSelector="#glide-faq"
+        >
+          <Newsletter />
+        </GlidePanel>
+
+        <GlidePanel
+          id="glide-faq"
+          zIndex={32}
+          isSheet
+          bgClass="bg-[#EBE7DC]"
+          sheetBorderClass="border-t border-[#D6CEBF]"
+          scrimOnCover
+          scaleOnCover
+          nextSelector="#glide-footer"
+        >
+          <FAQ />
+        </GlidePanel>
+
+        <GlidePanel
+          id="glide-footer"
+          zIndex={40}
+          bgClass="bg-[#2C1A10] border-t border-[#E8AB37]/30 shadow-[0_-18px_46px_rgba(20,10,5,0.28)]"
+        >
+          <Footer />
+        </GlidePanel>
+      </GlideStack>
     </>
   )
 }

@@ -11,7 +11,7 @@ export default function FAQ() {
   }
 
   return (
-    <section className="rounded-b-[32px] bg-[#EBE7DC] pb-24 pt-10 md:rounded-b-[52px] md:pb-32">
+    <section className="bg-[#EBE7DC] pb-24 pt-10 md:pb-32">
       <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
           <motion.div

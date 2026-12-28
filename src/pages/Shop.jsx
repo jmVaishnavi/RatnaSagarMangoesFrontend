@@ -8,13 +8,15 @@ import ProductGrid from '../components/ProductGrid'
 import CorporateOrders from '../components/CorporateOrders'
 import Pricing from '../components/Pricing'
 import FAQ from '../components/FAQ'
+import Footer from '../components/Footer'
+import { GlidePanel, GlideStack } from '../components/GlidePanel'
 
 export default function Shop() {
   const [globalSize, setGlobalSize] = useState('Medium')
   const { district, setDistrict, isServiceable, customCity } = useLocationContext()
 
   return (
-    <div className="pt-[68px] md:pt-[78px]">
+    <div className="bg-[#EBE7DC] pt-[68px] md:pt-[78px]">
       {/* Page Header with Location Picker & Global Size Toggle */}
       <section className="border-b border-[#D6CEBF] bg-[#F6F3EC] py-14 md:py-20">
         <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
@@ -128,10 +130,52 @@ export default function Shop() {
       <ProductGrid globalSize={globalSize} />
 
       {/* Dedicated Corporate & Bulk Orders Section right below Shop cards */}
-      <CorporateOrders />
+      <GlideStack>
+        <GlidePanel
+          id="shop-corporate"
+          zIndex={10}
+          bgClass="bg-[#2C1A10]"
+          scrimOnCover
+          scaleOnCover
+          nextSelector="#shop-pricing"
+        >
+          <CorporateOrders />
+        </GlidePanel>
 
-      <Pricing />
-      <FAQ />
+        <GlidePanel
+          id="shop-pricing"
+          zIndex={20}
+          isSheet
+          bgClass="bg-[#EBE7DC]"
+          sheetBorderClass="border-t border-[#D6CEBF]"
+          scrimOnCover
+          scaleOnCover
+          nextSelector="#shop-faq"
+        >
+          <Pricing />
+        </GlidePanel>
+
+        <GlidePanel
+          id="shop-faq"
+          zIndex={30}
+          isSheet
+          bgClass="bg-[#EBE7DC]"
+          sheetBorderClass="border-t border-[#D6CEBF]"
+          scrimOnCover
+          scaleOnCover
+          nextSelector="#glide-footer"
+        >
+          <FAQ />
+        </GlidePanel>
+
+        <GlidePanel
+          id="glide-footer"
+          zIndex={40}
+          bgClass="bg-[#2C1A10] border-t border-[#E8AB37]/30 shadow-[0_-18px_46px_rgba(20,10,5,0.28)]"
+        >
+          <Footer />
+        </GlidePanel>
+      </GlideStack>
     </div>
   )
 }

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Check, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { buildCorporateWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig'
+import Footer from '../components/Footer'
+import { GlidePanel, GlideStack } from '../components/GlidePanel'
 
 const EASE = [0.22, 1, 0.36, 1]
 
@@ -26,8 +28,17 @@ export default function Contact() {
   }
 
   return (
-    <div className="pt-[72px] md:pt-[84px]">
-      <section className="overflow-x-clip rounded-b-[32px] bg-[#EBE7DC] py-16 md:rounded-b-[52px] md:py-24">
+    <GlideStack>
+      <GlidePanel
+        id="contact-glide"
+        zIndex={20}
+        bgClass="bg-[#EBE7DC]"
+        scrimOnCover
+        scaleOnCover
+        nextSelector="#glide-footer"
+      >
+        <div className="pt-[72px] md:pt-[84px]">
+          <section className="overflow-x-clip bg-[#EBE7DC] py-16 md:py-24">
         <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
           <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
             {/* Left Contact Info — slides from left */}
@@ -193,7 +204,17 @@ export default function Contact() {
             </motion.div>
           </div>
         </div>
-      </section>
-    </div>
+          </section>
+        </div>
+      </GlidePanel>
+
+      <GlidePanel
+        id="glide-footer"
+        zIndex={40}
+        bgClass="bg-[#2C1A10] border-t border-[#E8AB37]/30 shadow-[0_-18px_46px_rgba(20,10,5,0.28)]"
+      >
+        <Footer />
+      </GlidePanel>
+    </GlideStack>
   )
 }

@@ -18,17 +18,31 @@ import InfoPage from './pages/InfoPage'
 
 export default function App() {
   const { pathname } = useLocation()
+  const hasInlineFooter =
+    pathname === '/' ||
+    pathname.startsWith('/shop') ||
+    pathname === '/story' ||
+    pathname === '/contact' ||
+    ![
+      '/login',
+      '/signup',
+      '/checkout',
+      '/orders',
+      '/shipping-and-returns',
+      '/connect-your-store',
+      '/style-guide',
+      '/privacy',
+      '/terms',
+    ].includes(pathname)
 
   return (
     <div className="flex min-h-screen flex-col bg-[#EBE7DC] text-[#2C1A10]">
       <ScrollToTop />
       <ScrollProgressBar />
       <Navbar />
-      {/* Elevated bottom-curved page curtain: glides smoothly off the dark Footer on every page */}
-      <div className="relative flex flex-1 flex-col bg-[#2C1A10]">
-        <main className="relative z-[31] flex-1 rounded-b-[32px] bg-[#EBE7DC] shadow-[0_32px_72px_rgba(18,9,4,0.42)] md:rounded-b-[52px]">
-          <PageTransition key={pathname}>
-            <Routes>
+      <main className="flex-1 bg-[#EBE7DC]">
+        <PageTransition key={pathname}>
+          <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/shop/:slug" element={<ProductDetails />} />
@@ -50,11 +64,17 @@ export default function App() {
           <Route path="/privacy" element={<InfoPage page="privacy" />} />
           <Route path="/terms" element={<InfoPage page="terms" />} />
             <Route path="*" element={<Home />} />
-            </Routes>
-          </PageTransition>
-        </main>
-      </div>
-      <Footer />
+          </Routes>
+        </PageTransition>
+      </main>
+      {!hasInlineFooter && (
+        <div
+          id="glide-footer"
+          className="relative z-[40] border-t border-[#E8AB37]/30 bg-[#2C1A10] shadow-[0_-18px_46px_rgba(20,10,5,0.28)]"
+        >
+          <Footer />
+        </div>
+      )}
       <CartDrawer />
       <LocationModal />
     </div>

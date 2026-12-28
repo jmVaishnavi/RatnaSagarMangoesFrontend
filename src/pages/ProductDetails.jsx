@@ -8,6 +8,8 @@ import { useAuth } from '../context/AuthContext'
 import { useLocationContext } from '../context/LocationContext'
 import { buildOtherCityWhatsAppUrl } from '../config/siteConfig'
 import JarCutout from '../components/JarCutout'
+import Footer from '../components/Footer'
+import { GlidePanel, GlideStack } from '../components/GlidePanel'
 
 export default function ProductDetails() {
   const { slug } = useParams()
@@ -61,8 +63,17 @@ export default function ProductDetails() {
   }
 
   return (
-    <div className="bg-[#EBE7DC] pt-[84px] md:pt-[94px]">
-      <section className="rounded-b-[32px] py-12 md:rounded-b-[52px] md:py-16">
+    <GlideStack>
+      <GlidePanel
+        id="pd-glide"
+        zIndex={20}
+        bgClass="bg-[#EBE7DC]"
+        scrimOnCover
+        scaleOnCover
+        nextSelector="#glide-footer"
+      >
+        <div className="bg-[#EBE7DC] pt-[84px] md:pt-[94px]">
+          <section className="py-12 md:py-16">
         <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
           <Link
             to="/shop"
@@ -311,7 +322,17 @@ export default function ProductDetails() {
             </div>
           </div>
         </div>
-      </section>
-    </div>
+          </section>
+        </div>
+      </GlidePanel>
+
+      <GlidePanel
+        id="glide-footer"
+        zIndex={40}
+        bgClass="bg-[#2C1A10] border-t border-[#E8AB37]/30 shadow-[0_-18px_46px_rgba(20,10,5,0.28)]"
+      >
+        <Footer />
+      </GlidePanel>
+    </GlideStack>
   )
 }

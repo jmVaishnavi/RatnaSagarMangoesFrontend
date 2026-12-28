@@ -57,11 +57,9 @@ export default function Footer() {
     offset: ['start end', 'end end'],
   })
 
-  // Silky curtain-glide parallax on both the footer content and translucent mango basket
-  const basketY = useTransform(scrollYProgress, [0, 1], [64, 0])
-  const basketScale = useTransform(scrollYProgress, [0, 1], [1.08, 1])
-  const curtainY = useTransform(scrollYProgress, [0, 1], [-46, 0])
-  const curtainOpacity = useTransform(scrollYProgress, [0, 0.55, 1], [0.5, 0.9, 1])
+  // Gentle scroll-linked parallax on the translucent mango basket & foreground content
+  const basketY = useTransform(scrollYProgress, [0, 1], [54, 0])
+  const basketScale = useTransform(scrollYProgress, [0, 1], [1.07, 1])
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -124,15 +122,15 @@ export default function Footer() {
   return (
     <footer
       ref={footerRef}
-      className="relative z-[20] -mt-[32px] overflow-hidden bg-[#2C1A10] pt-[32px] text-[#F6F3EC] md:-mt-[52px] md:pt-[52px]"
+      className="relative overflow-hidden bg-[#2C1A10] text-[#F6F3EC]"
     >
-      {/* Animated golden hairline accent echoing the curve seam */}
+      {/* Animated golden top hairline */}
       <div
         aria-hidden="true"
-        className="footer-gold-line absolute inset-x-0 top-[32px] z-20 h-[1px] origin-center md:top-[52px]"
+        className="footer-gold-line absolute inset-x-0 top-0 z-20 h-[2px] origin-center"
         style={{
           background:
-            'linear-gradient(90deg, rgba(232,171,55,0) 0%, rgba(232,171,55,0.65) 50%, rgba(232,171,55,0) 100%)',
+            'linear-gradient(90deg, rgba(232,171,55,0) 0%, rgba(232,171,55,0.8) 50%, rgba(232,171,55,0) 100%)',
         }}
       />
 
@@ -197,11 +195,8 @@ export default function Footer() {
         ))}
       </div>
 
-      {/* Foreground Footer Content with curtain glide parallax & staggered GSAP reveals */}
-      <motion.div
-        style={{ y: curtainY, opacity: curtainOpacity }}
-        className="relative z-10 mx-auto max-w-[1280px] px-5 pt-14 pb-9 will-change-transform md:px-8 md:pt-20 md:pb-10 lg:px-10"
-      >
+      {/* Foreground Footer Content with roomier height & staggered GSAP reveals */}
+      <div className="relative z-10 mx-auto max-w-[1280px] px-5 pt-14 pb-9 md:px-8 md:pt-20 md:pb-10 lg:px-10">
         <div className="grid grid-cols-1 gap-10 pb-12 sm:grid-cols-2 md:grid-cols-12 md:gap-8 md:pb-16">
           <div className="md:col-span-5">
             <Link
@@ -356,7 +351,7 @@ export default function Footer() {
             </motion.button>
           </div>
         </div>
-      </motion.div>
+      </div>
     </footer>
   )
 }

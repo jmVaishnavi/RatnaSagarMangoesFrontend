@@ -128,7 +128,7 @@ export default function Newsletter() {
   return (
     <section
       ref={sectionRef}
-      className="rounded-b-[32px] bg-[#EBE7DC] px-4 py-14 sm:px-6 md:rounded-b-[52px] md:px-8 md:py-20 lg:px-10"
+      className="bg-[#EBE7DC] px-4 py-14 sm:px-6 md:px-8 md:py-20 lg:px-10"
     >
       {/* Floating Rounded VIP Harvest Club Card with continuous scroll glide */}
       <motion.div

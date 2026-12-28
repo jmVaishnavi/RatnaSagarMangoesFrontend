@@ -14,7 +14,9 @@ import {
 import { SITE_CONFIG } from '../config/siteConfig'
 import { HERO_MANGO_IMAGE } from '../data/products'
 import Newsletter from '../components/Newsletter'
+import Footer from '../components/Footer'
 import JarCutout from '../components/JarCutout'
+import { GlidePanel, GlideStack } from '../components/GlidePanel'
 
 import farmerImg from '../assets/orchard-farmer.jpg'
 import soilImg from '../assets/orchard-soil.jpg'
@@ -222,7 +224,7 @@ export default function OurStory() {
   const activeComparison = COMPARISON_MODES[compareMode]
 
   return (
-    <div className="pt-[72px] md:pt-[84px]">
+    <div className="bg-[#EBE7DC] pt-[72px] md:pt-[84px]">
       {/* 1. HERO SECTION — "Rooted in Ratnagiri." */}
       <section
         ref={heroRef}
@@ -725,33 +727,63 @@ export default function OurStory() {
         </div>
       </section>
 
-      {/* 6. BOLD IMPACT STATS STRIP (Thin dividers replacing repeated bottom block) */}
-      <section className="border-t border-[#D6CEBF] bg-[#EBE7DC] py-16 md:py-22">
-        <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
-          <div className="grid grid-cols-2 divide-y divide-[#D6CEBF] overflow-hidden rounded-[28px] border border-[#D6CEBF] bg-[#F6F3EC] md:grid-cols-4 md:divide-x md:divide-y-0">
-            {IMPACT_STATS.map((stat, idx) => (
-              <motion.div
-                key={stat.value}
-                initial={{ opacity: 0, y: 26 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: false, amount: 0.2 }}
-                transition={{ duration: 0.55, delay: idx * 0.08, ease: EASE }}
-                className="flex flex-col justify-between p-7 sm:p-8 lg:p-9"
-              >
-                <p className="font-editorial text-[44px] leading-none tracking-[-0.03em] text-[#2C1A10] tabular-nums sm:text-[54px] lg:text-[60px]">
-                  {stat.value}
-                </p>
-                <span className="my-4 h-[2px] w-10 bg-[#C97A16]" />
-                <p className="text-[14.5px] leading-[1.48] text-[#66584D] sm:text-[15.5px]">
-                  {stat.label}
-                </p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
+      {/* 6. BOLD IMPACT STATS STRIP -> Newsletter -> Footer GlideStack */}
+      <GlideStack>
+        <GlidePanel
+          id="story-stats"
+          zIndex={10}
+          bgClass="bg-[#EBE7DC]"
+          scrimOnCover
+          scaleOnCover
+          nextSelector="#story-newsletter"
+        >
+          <section className="border-t border-[#D6CEBF] bg-[#EBE7DC] py-16 md:py-22">
+            <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
+              <div className="grid grid-cols-2 divide-y divide-[#D6CEBF] overflow-hidden rounded-[28px] border border-[#D6CEBF] bg-[#F6F3EC] md:grid-cols-4 md:divide-x md:divide-y-0">
+                {IMPACT_STATS.map((stat, idx) => (
+                  <motion.div
+                    key={stat.value}
+                    initial={{ opacity: 0, y: 26 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: false, amount: 0.2 }}
+                    transition={{ duration: 0.55, delay: idx * 0.08, ease: EASE }}
+                    className="flex flex-col justify-between p-7 sm:p-8 lg:p-9"
+                  >
+                    <p className="font-editorial text-[44px] leading-none tracking-[-0.03em] text-[#2C1A10] tabular-nums sm:text-[54px] lg:text-[60px]">
+                      {stat.value}
+                    </p>
+                    <span className="my-4 h-[2px] w-10 bg-[#C97A16]" />
+                    <p className="text-[14.5px] leading-[1.48] text-[#66584D] sm:text-[15.5px]">
+                      {stat.label}
+                    </p>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </GlidePanel>
 
-      <Newsletter />
+        <GlidePanel
+          id="story-newsletter"
+          zIndex={20}
+          isSheet
+          bgClass="bg-[#EBE7DC]"
+          sheetBorderClass="border-t border-[#D6CEBF]"
+          scrimOnCover
+          scaleOnCover
+          nextSelector="#glide-footer"
+        >
+          <Newsletter />
+        </GlidePanel>
+
+        <GlidePanel
+          id="glide-footer"
+          zIndex={40}
+          bgClass="bg-[#2C1A10] border-t border-[#E8AB37]/30 shadow-[0_-18px_46px_rgba(20,10,5,0.28)]"
+        >
+          <Footer />
+        </GlidePanel>
+      </GlideStack>
     </div>
   )
 }
