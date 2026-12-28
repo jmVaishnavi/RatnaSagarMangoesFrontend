@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   BarChart3,
   ExternalLink,
+  FileSpreadsheet,
   IndianRupee,
   LayoutDashboard,
   LogOut,
@@ -20,6 +21,7 @@ const NAV_LINKS = [
   { label: 'Orders', to: '/admin/orders', icon: Package },
   { label: 'Prices & Discounts', to: '/admin/pricing', icon: IndianRupee },
   { label: 'Enquiries', to: '/admin/enquiries', icon: MessageSquareText },
+  { label: 'Data Export', to: '/admin/exports', icon: FileSpreadsheet },
 ]
 
 export default function AdminLayout() {
@@ -78,7 +80,7 @@ export default function AdminLayout() {
                     to={link.to}
                     end={link.end}
                     className={({ isActive }) =>
-                      `inline-flex items-center gap-2 rounded-full px-4 py-2 text-[14px] font-semibold transition-all ${
+                      `inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[13.5px] font-semibold transition-all ${
                         isActive
                           ? 'bg-[#2C1A10] text-[#E8AB37] shadow-sm'
                           : 'text-[#66584D] hover:bg-[#EBE7DC] hover:text-[#2C1A10]'

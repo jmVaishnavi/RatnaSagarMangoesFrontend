@@ -13,14 +13,22 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && request.auth.token.admin == true;
+      return isSignedIn()
+        && request.auth.token.admin == true
+        && request.auth.token.email_verified == true;
     }
 
     // Live mango prices, discount %, and stock flags
-    // Public can read; ONLY admin can update
+    // Public can read; ONLY verified admin can update
     match /settings/pricing {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Location-level inventory snapshots (physical, reserved, available)
+    // Strictly verified admin read/write for exports & operations
+    match /inventory/{inventoryId} {
+      allow read, write: if isAdmin();
     }
 
     // User profiles — strictly owner or admin

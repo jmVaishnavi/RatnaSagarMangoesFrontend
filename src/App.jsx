@@ -26,6 +26,7 @@ const AdminAnalyticsPage = lazy(() => import('./admin/AnalyticsPage'))
 const AdminOrdersPage = lazy(() => import('./admin/OrdersPage'))
 const AdminPricingPage = lazy(() => import('./admin/PricingPage'))
 const AdminEnquiriesPage = lazy(() => import('./admin/EnquiriesPage'))
+const AdminExportsPage = lazy(() => import('./admin/ExportsPage'))
 
 function AdminLoadingFallback() {
   return (
@@ -56,6 +57,7 @@ export default function App() {
               <Route path="orders" element={<AdminOrdersPage />} />
               <Route path="pricing" element={<AdminPricingPage />} />
               <Route path="enquiries" element={<AdminEnquiriesPage />} />
+              <Route path="exports" element={<AdminExportsPage />} />
             </Route>
             <Route path="*" element={<AdminLoginPage />} />
           </Routes>
