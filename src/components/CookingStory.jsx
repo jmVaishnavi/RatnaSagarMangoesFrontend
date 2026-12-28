@@ -1,13 +1,11 @@
 import { useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Pause, Play } from 'lucide-react'
 import { ORCHARD_STEPS } from '../data/siteContent'
 import journeyVideo from '../assets/Mangoes_journey_from_orchard_to_customer.mp4'
 
 export default function CookingStory() {
   const videoRef = useRef(null)
   const [progress, setProgress] = useState(0)
-  const [paused, setPaused] = useState(false)
 
   const handleTimeUpdate = () => {
     const v = videoRef.current
@@ -26,92 +24,69 @@ export default function CookingStory() {
     }
     if (v.paused) {
       v.play().catch(() => {})
-      setPaused(false)
-    }
-  }
-
-  const togglePlayback = () => {
-    const v = videoRef.current
-    if (!v) return
-    if (v.paused) {
-      v.play().catch(() => {})
-      setPaused(false)
-    } else {
-      v.pause()
-      setPaused(true)
     }
   }
 
   return (
     <section
       id="journey"
-      className="relative flex min-h-[600px] scroll-mt-[84px] flex-col justify-between overflow-hidden bg-[#2C1A10] text-[#F6F3EC] md:min-h-[calc(100svh-84px)]"
+      className="relative flex scroll-mt-[84px] flex-col justify-between overflow-hidden bg-[#2C1A10] text-[#F6F3EC] md:min-h-[calc(100svh-84px)]"
     >
-      {/* Full-bleed looping orchard journey video */}
-      <video
-        ref={videoRef}
-        src={journeyVideo}
-        autoPlay
-        loop
-        muted
-        playsInline
-        preload="auto"
-        onTimeUpdate={handleTimeUpdate}
-        aria-label="RatnaSagar Mangoes journey from orchard to customer"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-      />
-
-      {/* Translucent Konkan Bark scrims so video glows through clearly while text stays crisp */}
+      {/* Desktop-only scrim overlays (mobile shows crisp unobstructed 16:9 video frame) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[#2C1A10]/22"
+        className="pointer-events-none absolute inset-0 z-[1] hidden bg-[#2C1A10]/22 md:block"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 z-[1] hidden md:block"
         style={{
           background:
             'linear-gradient(180deg, rgba(44,26,16,0.82) 0%, rgba(44,26,16,0.22) 34%, rgba(44,26,16,0.16) 56%, rgba(44,26,16,0.88) 100%)',
         }}
       />
 
-      {/* Foreground Content overlaid directly on the looping video */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-between gap-10 px-5 pt-14 pb-10 sm:pt-16 sm:pb-12 md:px-8 md:pt-16 md:pb-12 lg:px-10">
-        {/* Top Heading Row + subtle Play/Pause control */}
-        <div className="flex items-start justify-between gap-4">
-          <motion.div
-            initial={{ opacity: 0, x: -38 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: false, amount: 0.2 }}
-            transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-[780px]"
-          >
-            <p className="type-eyebrow-dark mb-2.5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
-              Our process
-            </p>
-            <h2 className="type-h2 text-[#F6F3EC] drop-shadow-[0_4px_18px_rgba(20,10,5,0.55)]">
-              From our orchards to your table.
-            </h2>
-            <p className="mt-4 max-w-[580px] text-[17px] leading-[1.5] text-[#F6F3EC]/92 drop-shadow-[0_2px_10px_rgba(20,10,5,0.6)] md:text-[20px]">
-              Every crate is carefully harvested, graded and dispatched without cold storage.
-            </p>
-          </motion.div>
+      {/* Content wrapper */}
+      <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col justify-between gap-6 px-5 py-12 sm:py-14 md:gap-10 md:px-8 md:pt-16 md:pb-12 lg:px-10">
+        {/* Top Heading */}
+        <motion.div
+          initial={{ opacity: 0, x: -38 }}
+          whileInView={{ opacity: 1, x: 0 }}
+          viewport={{ once: false, amount: 0.2 }}
+          transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
+          className="relative z-10 max-w-[780px]"
+        >
+          <p className="type-eyebrow-dark mb-2.5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
+            Our process
+          </p>
+          <h2 className="type-h2 text-[#F6F3EC] drop-shadow-[0_4px_18px_rgba(20,10,5,0.55)]">
+            From our orchards to your table.
+          </h2>
+          <p className="mt-3.5 max-w-[580px] text-[16.5px] leading-[1.5] text-[#F6F3EC]/92 drop-shadow-[0_2px_10px_rgba(20,10,5,0.6)] md:mt-4 md:text-[20px]">
+            Every crate is carefully harvested, graded and dispatched without cold storage.
+          </p>
+        </motion.div>
 
-          <button
-            type="button"
-            onClick={togglePlayback}
-            aria-label={paused ? 'Play journey video' : 'Pause journey video'}
-            className="mt-1 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#F6F3EC]/30 bg-[#2C1A10]/45 text-[#F6F3EC] backdrop-blur-md transition-colors hover:border-[#E8AB37] hover:bg-[#2C1A10]/70 hover:text-[#E8AB37]"
-          >
-            {paused ? <Play size={18} className="ml-0.5" /> : <Pause size={18} />}
-          </button>
+        {/* Single responsive looping video:
+            - Mobile: crisp full-frame 16:9 rounded video player (no stretching / over-zoom)
+            - Desktop (md+): seamless full-bleed background video behind the floating overlays */}
+        <div className="relative aspect-video w-full overflow-hidden rounded-[22px] border border-[#E8AB37]/25 bg-[#1F120A] shadow-[0_18px_40px_rgba(0,0,0,0.42)] md:static md:z-0 md:flex-1 md:aspect-auto md:rounded-none md:border-0 md:bg-transparent md:shadow-none">
+          <video
+            ref={videoRef}
+            src={journeyVideo}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            onTimeUpdate={handleTimeUpdate}
+            aria-label="RatnaSagar Mangoes journey from orchard to customer"
+            className="pointer-events-none h-full w-full object-cover md:absolute md:inset-0 md:z-0"
+          />
         </div>
 
-        {/* Open breathing window letting the middle of the video shine unobstructed */}
-        <div className="min-h-[120px] flex-1 sm:min-h-[180px] md:min-h-[240px]" />
-
         {/* Bottom 4 Translucent Quality Cards synced to video progress */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-4 lg:gap-5">
+        <div className="relative z-10 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
           {ORCHARD_STEPS.map((step, idx) => {
             const segStart = idx * 0.25
             const segFill = Math.max(0, Math.min(1, (progress - segStart) / 0.25))
@@ -122,17 +97,17 @@ export default function CookingStory() {
                 key={step.title}
                 type="button"
                 onClick={() => jumpToStep(idx)}
-                initial={{ opacity: 0, y: 28 }}
+                initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: false, amount: 0.16 }}
-                transition={{ duration: 0.58, delay: idx * 0.07, ease: [0.22, 1, 0.36, 1] }}
-                className={`group flex cursor-pointer flex-col rounded-[20px] border p-4 text-left backdrop-blur-md transition-all duration-300 md:p-5 ${
+                transition={{ duration: 0.55, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
+                className={`group flex cursor-pointer flex-col rounded-[18px] border p-3.5 text-left backdrop-blur-md transition-all duration-300 sm:rounded-[20px] sm:p-4 md:p-5 ${
                   isActive
-                    ? 'border-[#E8AB37]/75 bg-[#2C1A10]/62 shadow-[0_14px_34px_rgba(0,0,0,0.32)]'
-                    : 'border-[#F6F3EC]/18 bg-[#2C1A10]/36 hover:border-[#E8AB37]/45 hover:bg-[#2C1A10]/54'
+                    ? 'border-[#E8AB37]/75 bg-[#2C1A10]/70 shadow-[0_14px_34px_rgba(0,0,0,0.32)]'
+                    : 'border-[#F6F3EC]/18 bg-[#2C1A10]/42 hover:border-[#E8AB37]/45 hover:bg-[#2C1A10]/58'
                 }`}
               >
-                <div className="mb-3 h-[3px] w-full overflow-hidden rounded-full bg-[#F6F3EC]/22">
+                <div className="mb-2.5 h-[3px] w-full overflow-hidden rounded-full bg-[#F6F3EC]/22 md:mb-3">
                   <div
                     style={{
                       width: `${isPast ? 100 : isActive ? Math.max(8, segFill * 100) : 0}%`,
@@ -141,20 +116,20 @@ export default function CookingStory() {
                   />
                 </div>
                 <span
-                  className={`text-[13px] font-semibold tracking-[0.04em] ${
+                  className={`text-[12px] font-semibold tracking-[0.04em] md:text-[13px] ${
                     isActive || isPast ? 'text-[#E8AB37]' : 'text-[#F6F3EC]/70'
                   }`}
                 >
                   {step.number}
                 </span>
                 <h3
-                  className={`mt-1 font-editorial-semi text-[24px] leading-tight tracking-[-0.02em] transition-colors group-hover:text-[#E8AB37] md:text-[28px] ${
+                  className={`mt-0.5 font-editorial-semi text-[20px] leading-tight tracking-[-0.02em] transition-colors group-hover:text-[#E8AB37] sm:text-[24px] md:mt-1 md:text-[28px] ${
                     isActive ? 'text-[#F6F3EC]' : 'text-[#F6F3EC]/90'
                   }`}
                 >
                   {step.title}
                 </h3>
-                <p className="mt-1.5 text-[14px] leading-[1.42] text-[#F6F3EC]/82 md:text-[15px]">
+                <p className="mt-1 text-[12.5px] leading-[1.38] text-[#F6F3EC]/82 sm:text-[14px] md:mt-1.5 md:text-[15px] md:leading-[1.42]">
                   {step.description}
                 </p>
               </motion.button>
