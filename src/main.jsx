@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { HashRouter } from 'react-router-dom'
 import { MotionConfig } from 'framer-motion'
 import { AuthProvider } from './context/AuthContext'
 import { LocationProvider } from './context/LocationContext'
@@ -12,7 +12,7 @@ import './styles/index.css'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <MotionConfig reducedMotion="never">
-      <BrowserRouter>
+      <HashRouter>
         <AuthProvider>
           <LocationProvider>
             <HeatProvider>
@@ -22,7 +22,7 @@ createRoot(document.getElementById('root')).render(
             </HeatProvider>
           </LocationProvider>
         </AuthProvider>
-      </BrowserRouter>
+      </HashRouter>
     </MotionConfig>
   </StrictMode>
 )

@@ -8,8 +8,8 @@ export const SITE_CONFIG = {
   tagline: 'Taste the Sweetness of Konkan',
   established: '2019',
   origin: 'Jakadevi, Ratnagiri, Konkan, Maharashtra 415620',
-  // Set logoUrl (e.g. '/logo.png') to render your image logo inside BrandLogo.jsx
-  logoUrl: '/logo-nav.png',
+  // Uses Vite BASE_URL so the logo works on both localhost and GitHub Pages subpath
+  logoUrl: `${import.meta.env.BASE_URL}logo-nav.png`,
   // Real contact numbers from ratnasagarmangoes.in
   phones: {
     puneAndOthers: '+91 7620864696',
