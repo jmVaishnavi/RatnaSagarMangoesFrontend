@@ -1,0 +1,254 @@
+@import "tailwindcss";
+
+@theme {
+  /* Konkan Harvest (Brown + Gold) Palette */
+  --color-canvas: #EBE7DC;
+  --color-surface: #F6F3EC;
+  --color-surface-hover: #EFECE3;
+  --color-brown-bark: #2C1A10;
+  --color-brown-crate: #6B3E26;
+  --color-brown-hay: #B89572;
+  --color-border-light: #D6CEBF;
+  --color-gold-alphonso: #E8AB37;
+  --color-gold-saffron: #C97A16;
+  --color-green-orchard: #234B26;
+  --color-green-soft: #E1EAE0;
+  --color-text-dark: #2C1A10;
+  --color-text-muted: #66584D;
+  --color-text-on-dark: #F6F3EC;
+  --color-text-muted-on-dark: #CBBBA8;
+
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Bricolage Grotesque", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  /* Light Surfaces */
+  --bg-canvas: #EBE7DC;
+  --bg-surface: #F6F3EC;
+  --bg-surface-hover: #EFECE3;
+
+  /* Rich Brown Surfaces & Structure */
+  --brown-bark: #2C1A10;
+  --brown-crate: #6B3E26;
+  --brown-hay: #B89572;
+  --border-light: #D6CEBF;
+
+  /* Alphonso Gold & Accents */
+  --gold-alphonso: #E8AB37;
+  --gold-saffron: #C97A16;
+  --green-orchard: #234B26;
+  --green-soft: #E1EAE0;
+
+  /* Semantic Text */
+  --text-dark: #2C1A10;
+  --text-muted: #66584D;
+  --text-on-dark: #F6F3EC;
+  --text-muted-on-dark: #CBBBA8;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: var(--font-sans);
+  font-feature-settings: "blwf" on, "cv03" on, "cv04" on, "cv09" on, "cv11" on;
+  background-color: var(--bg-canvas);
+  color: var(--text-dark);
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-dark);
+  overflow-x: clip;
+}
+
+/* Condensed variable Bricolage Grotesque editorial typography */
+.font-editorial {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 75, "wght" 700, "opsz" 96;
+}
+
+.font-editorial-semi {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 75, "wght" 600, "opsz" 72;
+}
+
+.type-h1 {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 75, "wght" 700, "opsz" 96;
+  font-size: clamp(3.85rem, 9.8vw, 8.75rem);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+
+.type-h2 {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 75, "wght" 600, "opsz" 72;
+  font-size: clamp(2.8rem, 6vw, 5.4rem);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.type-h3 {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 75, "wght" 600, "opsz" 48;
+  font-size: clamp(1.7rem, 2.7vw, 2.4rem);
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
+
+.type-stat {
+  font-family: var(--font-display);
+  font-variation-settings: "wdth" 75, "wght" 600, "opsz" 72;
+  font-feature-settings: "tnum" on;
+  font-size: clamp(3rem, 4.4vw, 4.25rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.type-eyebrow {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--brown-crate);
+}
+
+.type-eyebrow-dark {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--gold-alphonso);
+}
+
+/* Signature Konkan Gold glow behind the floating mango on dark #2C1A10 bands */
+.mango-dark-glow {
+  background: radial-gradient(
+    circle,
+    rgba(232, 171, 55, 0.22) 0%,
+    rgba(201, 122, 22, 0.09) 38%,
+    rgba(44, 26, 16, 0) 68%
+  );
+}
+
+/* Primary & Secondary Konkan Buttons */
+.btn-gold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--gold-alphonso);
+  color: var(--brown-bark);
+  font-weight: 600;
+  transition: background-color 0.22s ease, transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.btn-gold:hover {
+  background-color: var(--gold-saffron);
+  color: #FFFFFF;
+}
+
+.btn-crate-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--brown-crate);
+  color: var(--brown-bark);
+  font-weight: 600;
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease;
+}
+
+.btn-crate-outline:hover {
+  background-color: var(--brown-bark);
+  border-color: var(--brown-bark);
+  color: var(--bg-surface);
+}
+
+@keyframes yajiBump {
+  0% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.yaji-cart-bump {
+  animation: yajiBump 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Seamless edge-feathered mask */
+.cooking-stage-mask {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent),
+    linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent),
+    linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+/* Infinite Marquee */
+@keyframes yaji-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-yaji-marquee {
+  display: flex;
+  width: max-content;
+  animation: yaji-marquee 28s linear infinite;
+  will-change: transform;
+}
+
+.animate-yaji-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Custom Range Slider (Alphonso Gold thumb & fill on Hay Tan track) */
+input[type="range"].yaji-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].yaji-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #2C1A10;
+  border: 4px solid #E8AB37;
+  box-shadow: 0 3px 12px rgba(44, 26, 16, 0.25);
+  transition: transform 0.16s ease;
+}
+
+input[type="range"].yaji-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+input[type="range"].yaji-slider::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #2C1A10;
+  border: 4px solid #E8AB37;
+  box-shadow: 0 3px 12px rgba(44, 26, 16, 0.25);
+  transition: transform 0.16s ease;
+}

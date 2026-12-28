@@ -1,0 +1,356 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { motion } from 'framer-motion'
+import { MessageCircle } from 'lucide-react'
+import { MANGO_SIZES, PRODUCTS, formatINR, getUnitPrice } from '../data/products'
+import { useCart } from '../context/CartContext'
+import { useLocationContext } from '../context/LocationContext'
+import { buildOtherCityWhatsAppUrl } from '../config/siteConfig'
+import JarCutout from './JarCutout'
+
+gsap.registerPlugin(ScrollTrigger)
+
+const TITLE_WORDS = ['Three', 'harvests,', 'one', 'crate.']
+
+function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
+  const [size, setSize] = useState(globalSize || 'Medium')
+  const [added, setAdded] = useState(false)
+  const timerRef = useRef(null)
+  const { addItem } = useCart()
+  const { isServiceable, openPicker, customCity, district } = useLocationContext()
+
+  useEffect(() => {
+    if (globalSize) setSize(globalSize)
+  }, [globalSize])
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const sizeInfo = product.sizes[size] || product.sizes.Medium
+  const unitPrice = getUnitPrice(product, size, district)
+
+  const handleAdd = () => {
+    if (!isServiceable) {
+      openPicker()
+      return
+    }
+    addItem(
+      {
+        id: `${product.id}-${size}-${district}`,
+        productId: product.id,
+        name: product.name,
+        size,
+        subtitle: `${size} (${sizeInfo.weight}) · ${district}`,
+        weight: sizeInfo.packNote,
+        price: unitPrice,
+        image: product.image,
+        slug: product.slug,
+      },
+      1
+    )
+    setAdded(true)
+    if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => setAdded(false), 1500)
+  }
+
+  return (
+    <article
+      ref={cardRef}
+      style={{ backgroundColor: product.cardBg }}
+      className="flex flex-col gap-4 overflow-hidden rounded-[28px] border border-[#D6CEBF] p-6 will-change-transform md:p-6 lg:p-7"
+    >
+      {/* Top Meta Row */}
+      <div className="flex items-center justify-between gap-2 text-[15px]">
+        <span className="font-semibold text-[#6B3E26]">{product.number}</span>
+        <span className="rounded-full bg-[#E1EAE0] px-3 py-1 text-[12px] font-semibold text-[#234B26]">
+          {product.badge}
+        </span>
+      </div>
+
+      {/* Mango Link: exact Framer hover -> translateY(-6px) scale(1.1) */}
+      <Link
+        to={`/shop/${product.slug}`}
+        style={{
+          transition: 'transform 0.38s cubic-bezier(0.32, 0.72, 0, 1)',
+        }}
+        className="flex h-[240px] items-center justify-center pt-4 pb-2 will-change-transform hover:-translate-y-1.5 hover:scale-[1.1] lg:h-[268px]"
+      >
+        <div
+          ref={imgRef}
+          className="h-full w-auto max-w-[190px] will-change-transform"
+        >
+          <JarCutout
+            src={product.image}
+            alt={`${product.name} mango`}
+            shadow={false}
+            className="h-full w-full drop-shadow-[0_20px_28px_rgba(44,26,16,0.22)]"
+          />
+        </div>
+      </Link>
+
+      {/* Details */}
+      <div className="flex flex-col gap-1">
+        <h3 className="font-editorial-semi text-[32px] leading-none tracking-[-0.015em] text-[#2C1A10] lg:text-[38px]">
+          <Link
+            to={`/shop/${product.slug}`}
+            className="transition-colors hover:text-[#C97A16]"
+          >
+            {product.name}
+          </Link>
+        </h3>
+        <p className="text-[14px] font-medium text-[#6B3E26]">{product.origin}</p>
+        <p className="mt-1 text-[16px] leading-[1.45] text-[#66584D]">
+          {product.shortNote}
+        </p>
+      </div>
+
+      {/* Interactive Size Toggle: Small / Medium / Large */}
+      <div className="mt-1">
+        <div
+          role="group"
+          aria-label={`Select size for ${product.name}`}
+          className="grid grid-cols-3 gap-1 rounded-full border border-[#D6CEBF] bg-[#EBE7DC] p-1"
+        >
+          {MANGO_SIZES.map((sz) => {
+            const active = size === sz
+            return (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setSize(sz)}
+                aria-pressed={active}
+                className={`relative rounded-full py-2 text-[13px] font-semibold transition-colors cursor-pointer ${
+                  active ? 'text-[#2C1A10]' : 'text-[#66584D] hover:text-[#2C1A10]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId={`size-pill-${product.id}-${index}`}
+                    transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[#E8AB37]"
+                  />
+                )}
+                <span className="relative z-10">{sz}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 text-center text-[13px] text-[#66584D]">
+          {sizeInfo.weight} · {sizeInfo.packNote}
+        </p>
+      </div>
+
+      {/* Bottom Row: Price + Add Button (or WhatsApp when Other city selected) */}
+      <div className="mt-auto flex items-center justify-between gap-3 pt-2">
+        <div>
+          <span className="font-editorial-semi text-[28px] leading-none text-[#2C1A10] tabular-nums">
+            {formatINR(unitPrice)}
+          </span>
+          <span className="ml-1 text-[13px] text-[#66584D]">/ doz</span>
+        </div>
+
+        {isServiceable ? (
+          <button
+            type="button"
+            onClick={handleAdd}
+            aria-live="polite"
+            className="btn-gold h-[50px] min-w-[96px] cursor-pointer px-6 text-[16px]"
+          >
+            {added ? 'Added' : 'Add'}
+          </button>
+        ) : (
+          <a
+            href={buildOtherCityWhatsAppUrl(customCity)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-[50px] items-center gap-1.5 rounded-full bg-[#2C1A10] px-5 text-[14px] font-semibold text-[#E8AB37] transition-colors hover:bg-[#6B3E26]"
+          >
+            <MessageCircle size={16} />
+            <span>WhatsApp</span>
+          </a>
+        )}
+      </div>
+    </article>
+  )
+}
+
+export default function ProductGrid({ globalSize = null }) {
+  const sectionRef = useRef(null)
+  const cardsRef = useRef([])
+  const jarImgsRef = useRef([])
+
+  useEffect(() => {
+    const mm = gsap.matchMedia()
+    const ctx = gsap.context(() => {
+      // Exact Framer per-word heading reveal
+      gsap.fromTo(
+        '.jars-title-word',
+        { opacity: 0.001, filter: 'blur(10px)', y: 52, rotate: 4.5 },
+        {
+          opacity: 1,
+          filter: 'blur(0px)',
+          y: 0,
+          rotate: 0,
+          duration: 0.8,
+          stagger: 0.08,
+          ease: 'power3.out',
+          clearProps: 'filter,transform',
+          scrollTrigger: {
+            trigger: '.jars-heading',
+            start: 'top 88%',
+            toggleActions: 'play none none reset',
+          },
+        }
+      )
+
+      // Desktop: exact Framer horizontal slide-in from right -> rest -> slide out right
+      mm.add('(min-width: 768px)', () => {
+        cardsRef.current.forEach((card, idx) => {
+          if (!card) return
+          const tl = gsap.timeline({
+            scrollTrigger: {
+              trigger: '.jars-product-list',
+              start: 'top 95%',
+              end: 'bottom 5%',
+              scrub: 0.45,
+            },
+          })
+          const enterStart = idx * 0.08
+          const enterEnd = 0.34 + idx * 0.06
+          const exitStart = 0.74 + idx * 0.02
+
+          tl.fromTo(
+            card,
+            { x: 200, opacity: 0.18 },
+            { x: 0, opacity: 1, duration: enterEnd - enterStart, ease: 'power2.out' },
+            enterStart
+          ).to(
+            card,
+            { x: 180, opacity: 0.25, duration: 1 - exitStart, ease: 'power2.in' },
+            exitStart
+          )
+        })
+
+        // Subtle scroll float/tilt on Cards 2 & 3 mangoes
+        jarImgsRef.current.forEach((imgWrap, idx) => {
+          if (!imgWrap || idx === 0) return
+          const tl = gsap.timeline({
+            scrollTrigger: {
+              trigger: '.jars-product-list',
+              start: 'top 85%',
+              end: 'bottom 10%',
+              scrub: 0.45,
+            },
+          })
+          tl.fromTo(
+            imgWrap,
+            { y: -4, rotate: -0.4 },
+            { y: 0, rotate: 0, duration: 0.35 },
+            0
+          ).to(
+            imgWrap,
+            { y: idx === 1 ? -9 : -20, rotate: idx === 1 ? -1.8 : -4.1, duration: 0.3 },
+            0.7
+          )
+        })
+      })
+
+      // Mobile: crisp per-card slide-in & settle so every card is centered & responsive to tap
+      mm.add('(max-width: 767px)', () => {
+        cardsRef.current.forEach((card, idx) => {
+          if (!card) return
+          gsap.fromTo(
+            card,
+            { x: idx % 2 === 0 ? 44 : -44, opacity: 0.2 },
+            {
+              x: 0,
+              opacity: 1,
+              duration: 0.6,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+              scrollTrigger: {
+                trigger: card,
+                start: 'top 90%',
+                toggleActions: 'play none none reset',
+              },
+            }
+          )
+        })
+
+        jarImgsRef.current.forEach((imgWrap, idx) => {
+          if (!imgWrap) return
+          gsap.fromTo(
+            imgWrap,
+            { rotate: idx % 2 === 0 ? -8 : 8, scale: 0.92 },
+            {
+              rotate: 0,
+              scale: 1,
+              ease: 'power2.out',
+              scrollTrigger: {
+                trigger: imgWrap,
+                start: 'top 92%',
+                end: 'top 42%',
+                scrub: 0.35,
+              },
+            }
+          )
+        })
+      })
+    }, sectionRef)
+
+    return () => {
+      mm.revert()
+      ctx.revert()
+    }
+  }, [])
+
+  return (
+    <section
+      id="mangoes"
+      ref={sectionRef}
+      className="overflow-x-clip bg-[#EBE7DC] py-[76px] md:py-[100px] lg:py-[124px]"
+    >
+      <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
+        <div className="jars-heading mb-12 flex flex-col items-start gap-4 md:mb-14">
+          <p className="type-eyebrow">Our selection</p>
+          <h2 className="type-h2 max-w-[840px] text-[#2C1A10]">
+            {TITLE_WORDS.map((word, idx) => (
+              <span
+                key={word}
+                className="jars-title-word inline-block will-change-transform"
+                style={{ marginRight: idx < TITLE_WORDS.length - 1 ? '0.18em' : 0 }}
+              >
+                {word}
+              </span>
+            ))}
+          </h2>
+          <p className="max-w-[600px] text-[18px] leading-[1.5] text-[#66584D] md:text-[20px]">
+            Ratnagiri Alphonso, Pairi and Devgad mangoes, carefully graded in Small, Medium and Large dozen boxes.
+          </p>
+        </div>
+
+        <div className="jars-product-list grid grid-cols-1 gap-5 md:grid-cols-3 md:gap-6">
+          {PRODUCTS.map((product, index) => (
+            <MangoCard
+              key={product.id}
+              product={product}
+              index={index}
+              globalSize={globalSize}
+              cardRef={(el) => {
+                cardsRef.current[index] = el
+              }}
+              imgRef={(el) => {
+                jarImgsRef.current[index] = el
+              }}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
