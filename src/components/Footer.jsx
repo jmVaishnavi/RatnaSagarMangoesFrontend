@@ -5,29 +5,31 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { ArrowUp, ArrowUpRight, Mail, MapPin, Phone } from 'lucide-react'
 import { buildCorporateWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig'
-import footerBasketImg from '../assets/footer-mango-basket.webp'
+import footerBannerImg from '../assets/footer-orchard-banner.webp'
 import footerLogoImg from '../assets/logo-footer.webp'
 
 gsap.registerPlugin(ScrollTrigger)
 
-const AMBIENT_MOTES = [
-  { left: '16%', top: '34%', size: 5, delay: 0, dur: 5.5 },
-  { left: '44%', top: '22%', size: 6, delay: 1.2, dur: 6.4 },
-  { left: '74%', top: '30%', size: 5, delay: 2.0, dur: 5.8 },
-  { left: '86%', top: '52%', size: 4, delay: 0.7, dur: 4.9 },
+const TICKER_ITEMS = [
+  'GI-Tagged Ratnagiri Alphonso',
+  'Est. 2019 · Jakadevi Orchards',
+  'Natural Paddy-Straw Ripening',
+  'Zero Calcium Carbide',
+  'Direct From Family Farms',
+  'Pune & Bangalore Online Orders',
 ]
+
+const TAGLINE_WORDS = ['From', 'Jakadevi,', 'straight', 'to', 'your', 'table.']
 
 function FooterLink({ to, href, external, children }) {
   const cls =
-    'group inline-flex items-center gap-1.5 text-[15px] font-medium text-[#F6F3EC]/92 drop-shadow-[0_1px_4px_rgba(0,0,0,0.55)] transition-colors duration-200 hover:text-[#E8AB37]'
+    'group inline-flex items-center gap-1.5 text-[15px] font-medium text-[#F6F3EC]/90 drop-shadow-[0_1px_5px_rgba(0,0,0,0.65)] transition-all duration-200 hover:translate-x-1 hover:text-[#E8AB37]'
   const inner = (
     <>
-      <span className="transition-transform duration-200 group-hover:translate-x-0.5">
-        {children}
-      </span>
+      <span>{children}</span>
       <ArrowUpRight
         size={14}
-        className="opacity-0 -translate-x-1 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100"
+        className="-translate-x-1 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100"
       />
     </>
   )
@@ -50,6 +52,18 @@ function FooterLink({ to, href, external, children }) {
   )
 }
 
+function renderTicker(prefix) {
+  return TICKER_ITEMS.map((label, idx) => (
+    <span
+      key={`${prefix}-${idx}`}
+      className="flex items-center whitespace-nowrap text-[12px] font-semibold tracking-[0.12em] text-[#E8AB37]/90 uppercase"
+    >
+      <span>{label}</span>
+      <span className="mx-6 inline-block h-1.5 w-1.5 rounded-full bg-[#E8AB37]/65" />
+    </span>
+  ))
+}
+
 export default function Footer() {
   const footerRef = useRef(null)
   const { scrollYProgress } = useScroll({
@@ -57,24 +71,31 @@ export default function Footer() {
     offset: ['start end', 'end end'],
   })
 
-  // Gentle scroll-linked parallax on the translucent mango basket & foreground content
-  const basketY = useTransform(scrollYProgress, [0, 1], [54, 0])
-  const basketScale = useTransform(scrollYProgress, [0, 1], [1.07, 1])
+  // Silky scroll-linked parallax drift on the new moody orchard banner
+  const bgY = useTransform(scrollYProgress, [0, 1], [34, 0])
+  const bgScale = useTransform(scrollYProgress, [0, 1], [1.08, 1])
 
   useEffect(() => {
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
         scrollTrigger: {
           trigger: footerRef.current,
-          start: 'top 88%',
+          start: 'top 90%',
           toggleActions: 'play none none reset',
         },
       })
 
       tl.fromTo(
-        '.footer-gold-line',
-        { scaleX: 0, opacity: 0 },
-        { scaleX: 1, opacity: 1, duration: 0.75, ease: 'power3.out' },
+        '.footer-tagline-word',
+        { y: '110%', opacity: 0, rotate: 2.5 },
+        {
+          y: '0%',
+          opacity: 1,
+          rotate: 0,
+          duration: 0.72,
+          stagger: 0.06,
+          ease: 'power3.out',
+        },
         0
       )
         .fromTo(
@@ -84,31 +105,41 @@ export default function Footer() {
             y: 0,
             opacity: 1,
             scale: 1,
-            duration: 0.75,
+            duration: 0.7,
             ease: 'power3.out',
-            clearProps: 'filter',
           },
-          0.08
+          0.12
+        )
+        .fromTo(
+          '.footer-heading-line',
+          { scaleX: 0 },
+          {
+            scaleX: 1,
+            duration: 0.65,
+            stagger: 0.1,
+            ease: 'power3.out',
+          },
+          0.22
         )
         .fromTo(
           '.footer-reveal-item',
-          { y: 26, opacity: 0, filter: 'blur(4px)' },
+          { y: 22, opacity: 0, filter: 'blur(4px)' },
           {
             y: 0,
             opacity: 1,
             filter: 'blur(0px)',
-            duration: 0.65,
-            stagger: 0.045,
+            duration: 0.58,
+            stagger: 0.04,
             ease: 'power3.out',
             clearProps: 'filter',
           },
-          0.14
+          0.2
         )
         .fromTo(
           '.footer-bottom-bar',
-          { y: 18, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.55, ease: 'power2.out' },
-          '-=0.35'
+          { y: 16, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.5, ease: 'power2.out' },
+          '-=0.25'
         )
     }, footerRef)
 
@@ -122,82 +153,74 @@ export default function Footer() {
   return (
     <footer
       ref={footerRef}
-      className="relative overflow-hidden bg-[#2C1A10] text-[#F6F3EC]"
+      className="relative overflow-hidden bg-[#1F120A] text-[#F6F3EC]"
     >
-      {/* Animated golden top hairline */}
-      <div
-        aria-hidden="true"
-        className="footer-gold-line absolute inset-x-0 top-0 z-20 h-[2px] origin-center"
-        style={{
-          background:
-            'linear-gradient(90deg, rgba(232,171,55,0) 0%, rgba(232,171,55,0.8) 50%, rgba(232,171,55,0) 100%)',
-        }}
-      />
-
-      {/* Translucent Mango Basket Background Image layered behind ALL footer text */}
+      {/* New Moody Editorial Alphonso Crate Background with Scroll Parallax */}
       <motion.div
         aria-hidden="true"
-        style={{ y: basketY, scale: basketScale }}
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-0 flex justify-center overflow-hidden will-change-transform"
+        style={{ y: bgY, scale: bgScale }}
+        className="pointer-events-none absolute inset-0 z-0 will-change-transform"
       >
         <img
-          src={footerBasketImg}
+          src={footerBannerImg}
           alt=""
           loading="lazy"
-          className="h-auto w-[115%] max-w-[1380px] select-none object-contain object-bottom opacity-[0.38] sm:w-[100%]"
+          className="h-full w-full object-cover object-right opacity-85"
         />
       </motion.div>
 
-      {/* Soft translucent dark vignette so mangoes glow behind razor-sharp text */}
+      {/* Seamless Roasted-Espresso Gradient Scrim for Effortless Text Contrast */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-[1]"
         style={{
           background:
-            'linear-gradient(180deg, rgba(44,26,16,0.92) 0%, rgba(44,26,16,0.48) 48%, rgba(44,26,16,0.68) 100%)',
+            'linear-gradient(90deg, rgba(31,18,10,0.92) 0%, rgba(31,18,10,0.78) 48%, rgba(31,18,10,0.42) 80%, rgba(31,18,10,0.28) 100%)',
         }}
       />
-
-      {/* Subtle warm golden ambient glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-1/2 z-[1] h-[360px] w-[960px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-35"
+        className="pointer-events-none absolute inset-0 z-[1]"
         style={{
           background:
-            'radial-gradient(ellipse, rgba(232,171,55,0.42) 0%, rgba(201,122,22,0.12) 45%, rgba(44,26,16,0) 75%)',
+            'linear-gradient(180deg, rgba(31,18,10,0.75) 0%, rgba(31,18,10,0.08) 38%, rgba(31,18,10,0.62) 100%)',
         }}
       />
 
-      {/* Ambient Floating Golden Motes */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
-        {AMBIENT_MOTES.map((m, idx) => (
-          <motion.span
-            key={idx}
-            initial={{ opacity: 0.2, y: 0 }}
-            animate={{
-              opacity: [0.2, 0.72, 0.2],
-              y: [0, -18, 0],
-            }}
-            transition={{
-              duration: m.dur,
-              delay: m.delay,
-              repeat: Infinity,
-              ease: 'easeInOut',
-            }}
-            style={{
-              left: m.left,
-              top: m.top,
-              width: m.size,
-              height: m.size,
-            }}
-            className="absolute rounded-full bg-[#E8AB37]"
-          />
-        ))}
+      {/* Crisp Straight Top Animated Marquee Strip */}
+      <div className="relative z-10 overflow-hidden border-b border-[#E8AB37]/20 bg-[#1A0E07]/75 py-3 backdrop-blur-sm">
+        <div className="animate-yaji-marquee flex w-max">
+          {renderTicker('a')}
+          {renderTicker('b')}
+          {renderTicker('c')}
+          {renderTicker('d')}
+        </div>
       </div>
 
-      {/* Foreground Footer Content with roomier height & staggered GSAP reveals */}
-      <div className="relative z-10 mx-auto max-w-[1280px] px-5 pt-14 pb-9 md:px-8 md:pt-20 md:pb-10 lg:px-10">
-        <div className="grid grid-cols-1 gap-10 pb-12 sm:grid-cols-2 md:grid-cols-12 md:gap-8 md:pb-16">
+      {/* Main Footer Content */}
+      <div className="relative z-10 mx-auto max-w-[1280px] px-5 pt-12 pb-8 md:px-8 md:pt-16 md:pb-10 lg:px-10">
+        {/* Animated Per-Word Editorial Headline */}
+        <div className="mb-10 border-b border-[#F6F3EC]/14 pb-8 md:mb-12 md:pb-10">
+          <h2 className="font-editorial text-[clamp(2.2rem,5vw,3.9rem)] leading-[1.02] tracking-[-0.03em] text-[#F6F3EC]">
+            {TAGLINE_WORDS.map((word, idx) => (
+              <span
+                key={`${word}-${idx}`}
+                className="mr-[0.22em] inline-block overflow-hidden align-bottom"
+              >
+                <span
+                  className={`footer-tagline-word inline-block will-change-transform ${
+                    idx === TAGLINE_WORDS.length - 1 ? 'text-[#E8AB37]' : ''
+                  }`}
+                >
+                  {word}
+                </span>
+              </span>
+            ))}
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-10 pb-12 sm:grid-cols-2 md:grid-cols-12 md:gap-8 md:pb-14">
+          {/* Brand Column with Transparent White Logo */}
           <div className="md:col-span-5">
             <Link
               to="/"
@@ -206,15 +229,15 @@ export default function Footer() {
               <img
                 src={footerLogoImg}
                 alt={SITE_CONFIG.brandName}
-                className="h-[112px] w-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.5)] transition-transform duration-300 group-hover:scale-[1.04] md:h-[132px]"
+                className="h-[108px] w-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.55)] transition-transform duration-300 group-hover:scale-[1.04] md:h-[124px]"
               />
             </Link>
 
-            <p className="footer-reveal-item mt-3 max-w-[350px] text-[14.5px] leading-[1.6] text-[#F6F3EC]/88 drop-shadow-[0_1px_6px_rgba(0,0,0,0.55)]">
+            <p className="footer-reveal-item mt-3 max-w-[350px] text-[14.5px] leading-[1.6] text-[#F6F3EC]/85">
               Authentic GI-tagged Ratnagiri Alphonso, Pairi and Devgad mangoes cultivated sustainably in our family orchards since 2019.
             </p>
 
-            <ul className="mt-4 space-y-2 text-[14px] text-[#F6F3EC]/92 drop-shadow-[0_1px_6px_rgba(0,0,0,0.55)]">
+            <ul className="mt-4 space-y-2 text-[14px] text-[#F6F3EC]/92">
               <li className="footer-reveal-item flex items-start gap-2.5">
                 <MapPin size={16} className="mt-0.5 shrink-0 text-[#E8AB37]" />
                 <span>{SITE_CONFIG.origin}</span>
@@ -255,10 +278,11 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div className="md:col-span-2 md:pt-6">
-            <h3 className="footer-reveal-item mb-4 text-[14px] font-semibold tracking-[0.05em] text-[#E8AB37] uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.55)]">
+          <div className="md:col-span-2 md:pt-4">
+            <h3 className="footer-reveal-item text-[13.5px] font-semibold tracking-[0.08em] text-[#E8AB37] uppercase">
               Mangoes
             </h3>
+            <span className="footer-heading-line mt-2 mb-4 block h-[1.5px] w-8 origin-left bg-[#E8AB37]/70" />
             <ul className="space-y-3">
               <li className="footer-reveal-item">
                 <FooterLink to="/shop">Shop all</FooterLink>
@@ -275,10 +299,11 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div className="md:col-span-3 md:pt-6">
-            <h3 className="footer-reveal-item mb-4 text-[14px] font-semibold tracking-[0.05em] text-[#E8AB37] uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.55)]">
+          <div className="md:col-span-3 md:pt-4">
+            <h3 className="footer-reveal-item text-[13.5px] font-semibold tracking-[0.08em] text-[#E8AB37] uppercase">
               Enquiries
             </h3>
+            <span className="footer-heading-line mt-2 mb-4 block h-[1.5px] w-8 origin-left bg-[#E8AB37]/70" />
             <ul className="space-y-3">
               <li className="footer-reveal-item">
                 <FooterLink href={buildCorporateWhatsAppUrl()} external>
@@ -297,10 +322,11 @@ export default function Footer() {
             </ul>
           </div>
 
-          <div className="md:col-span-2 md:pt-6">
-            <h3 className="footer-reveal-item mb-4 text-[14px] font-semibold tracking-[0.05em] text-[#E8AB37] uppercase drop-shadow-[0_1px_6px_rgba(0,0,0,0.55)]">
+          <div className="md:col-span-2 md:pt-4">
+            <h3 className="footer-reveal-item text-[13.5px] font-semibold tracking-[0.08em] text-[#E8AB37] uppercase">
               Connect
             </h3>
+            <span className="footer-heading-line mt-2 mb-4 block h-[1.5px] w-8 origin-left bg-[#E8AB37]/70" />
             <ul className="space-y-3">
               <li className="footer-reveal-item">
                 <FooterLink href={SITE_CONFIG.instagramUrl} external>
@@ -323,7 +349,7 @@ export default function Footer() {
         </div>
 
         {/* Bottom Copyright + Animated Back to Top */}
-        <div className="footer-bottom-bar relative z-10 flex flex-col items-start justify-between gap-4 border-t border-[#F6F3EC]/20 pt-6 text-[13.5px] text-[#E8DCCB] drop-shadow-[0_1px_5px_rgba(0,0,0,0.6)] sm:flex-row sm:items-center">
+        <div className="footer-bottom-bar relative z-10 flex flex-col items-start justify-between gap-4 border-t border-[#F6F3EC]/18 pt-6 text-[13.5px] text-[#E8DCCB] sm:flex-row sm:items-center">
           <p>
             © {new Date().getFullYear()} {SITE_CONFIG.brandName}. All Rights Reserved.
           </p>
@@ -340,7 +366,7 @@ export default function Footer() {
               onClick={scrollToTop}
               whileHover={{ y: -3 }}
               whileTap={{ scale: 0.94 }}
-              className="group inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#F6F3EC]/30 bg-[#2C1A10]/60 px-3.5 text-[13px] font-semibold text-[#F6F3EC] backdrop-blur-sm transition-colors hover:border-[#E8AB37] hover:text-[#E8AB37]"
+              className="group inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#F6F3EC]/30 bg-[#1F120A]/65 px-3.5 text-[13px] font-semibold text-[#F6F3EC] backdrop-blur-sm transition-colors hover:border-[#E8AB37] hover:text-[#E8AB37]"
               aria-label="Back to top"
             >
               <span>Top</span>
