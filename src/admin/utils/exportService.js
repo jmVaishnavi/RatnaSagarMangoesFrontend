@@ -10,7 +10,13 @@
  */
 import { SITE_CONFIG } from '../../config/siteConfig'
 import { MANGO_SIZES, PRODUCTS } from '../../data/products'
-import { orderService, pricingService } from '../../services/firebaseService'
+import {
+  catalogueService,
+  inventoryService,
+  locationsService,
+  orderService,
+  pricingService,
+} from '../../services/firebaseService'
 import { applyDiscount } from '../../context/PricingContext'
 
 export const MAX_EXPORT_ROWS = 5000
@@ -72,7 +78,9 @@ function safeReadJSON(key, fallback) {
 }
 
 export function getOperationalLocations() {
-  // Dynamically driven by SITE_CONFIG so new locations work without UI changes
+  // Dynamically driven by locationsService so new locations work without UI changes
+  const active = locationsService.getAll().map((l) => l.id)
+  if (active.length > 0) return active
   return Array.isArray(SITE_CONFIG.serviceableDistricts) && SITE_CONFIG.serviceableDistricts.length > 0
     ? SITE_CONFIG.serviceableDistricts
     : ['Pune', 'Bangalore']
@@ -167,62 +175,35 @@ function buildInfoSheet({ categoryLabel, location, dateFrom, dateTo, deliverySta
   return rows
 }
 
-/** Read-only inventory loader (reads stored inventory records if available, else non-mutating preview snapshot) */
+/** Read-only inventory loader reading live from inventoryService */
 function readInventoryRows(location) {
-  const locations = location === 'all' ? getOperationalLocations() : [location]
   const pricing = pricingService.getConfig()
-  const savedInv = safeReadJSON(INVENTORY_KEY, null)
-  const allOrders = orderService.getAllOrders()
+  const list = inventoryService.getAllList(location)
+  const productMap = {}
+  PRODUCTS.forEach((p) => { productMap[p.id] = p })
 
-  const rows = []
-  locations.forEach((loc) => {
-    PRODUCTS.forEach((product) => {
-      MANGO_SIZES.forEach((size) => {
-        const key = `${loc}_${product.id}_${size}`
-        const saved = savedInv?.[key]
+  return list.map((item) => {
+    const product = productMap[item.productId] || { id: item.productId, name: item.productId, origin: '' }
+    const catInStock = pricing.varieties?.[item.productId]?.inStock !== false && item.isActive !== false
+    let stockStatus = 'In Stock'
+    if (!catInStock || item.availableStock === 0) stockStatus = 'Out of Stock'
+    else if (item.availableStock <= item.lowStockThreshold) stockStatus = 'Low Stock'
 
-        // Count reserved units from placed (unshipped) orders for this exact location/variety/size
-        const reservedFromOrders = allOrders.reduce((sum, o) => {
-          if (o.district !== loc || o.status !== 'placed') return sum
-          return (
-            sum +
-            (o.items || []).reduce((s, item) => {
-              const matchesProduct =
-                String(item.productId || '').toLowerCase() === product.id ||
-                String(item.name || '').toLowerCase() === product.name.toLowerCase()
-              const matchesSize = String(item.size || '').toLowerCase() === size.toLowerCase()
-              return matchesProduct && matchesSize ? s + (Number(item.quantity) || 0) : s
-            }, 0)
-          )
-        }, 0)
-
-        const physicalTotal = saved ? Number(saved.physicalStock) : (size === 'Medium' ? 120 : 80)
-        const reservedStock = saved ? Number(saved.reservedStock) : reservedFromOrders
-        const availableStock = Math.max(0, physicalTotal - reservedStock)
-        const lowThreshold = saved ? Number(saved.lowStockThreshold) : 15
-        const inStockFlag = pricing.varieties?.[product.id]?.inStock !== false
-
-        let stockStatus = 'In Stock'
-        if (!inStockFlag || availableStock === 0) stockStatus = 'Out of Stock'
-        else if (availableStock <= lowThreshold) stockStatus = 'Low Stock'
-
-        rows.push({
-          Location: loc,
-          'Product ID': product.id,
-          'Product Name': product.name,
-          Origin: product.origin,
-          'Size Grade': size,
-          'Catalogue In Stock': inStockFlag ? 'Yes' : 'No',
-          'Physical Total Stock (Doz)': physicalTotal,
-          'Reserved Stock (Doz)': reservedStock,
-          'Available Stock (Doz)': availableStock,
-          'Low-Stock Threshold (Doz)': lowThreshold,
-          'Stock Status': stockStatus,
-        })
-      })
-    })
+    return {
+      Location: item.locationId,
+      'Catalog Item ID': item.catalogItemId,
+      'Product ID': item.productId,
+      'Product Name': product.name,
+      Origin: product.origin,
+      'Size Grade': item.size,
+      'Catalogue In Stock': catInStock ? 'Yes' : 'No',
+      'Physical Total Stock (Doz)': item.physicalStock,
+      'Reserved Stock (Doz)': item.reservedStock,
+      'Available Stock (Doz)': item.availableStock,
+      'Low-Stock Threshold (Doz)': item.lowStockThreshold,
+      'Stock Status': stockStatus,
+    }
   })
-  return rows
 }
 
 export function buildExportWorkbookData({
@@ -262,14 +243,22 @@ export function buildExportWorkbookData({
         'Email Snapshot': o.userEmail || '',
         'Address Snapshot': fullAddress,
         'Order Subtotal (INR)': Number(o.subtotal) || 0,
+        'Discount Savings (INR)': Number(o.discountSavings) || 0,
+        'Shipping Fee (INR)': Number(o.shippingFee) || 0,
+        'Order Total (INR)': Number(o.totalAmount ?? (Number(o.subtotal) || 0) + (Number(o.shippingFee) || 0)),
         'Payment Mode': o.paymentMode || 'online',
         'Payment Method': o.paymentMethod || '',
         'Payment Reference': o.paymentDetail || '',
         'Transaction ID': o.transactionId || '',
         'Payment Status': pStatus,
         'Refund Status': refundStatus,
+        'Refund ID': o.refundId || '',
         'Refund Amount (INR)': refundAmount,
-        'Delivery Status': o.status || 'placed',
+        'Courier': o.courier || '',
+        'Tracking ID': o.trackingId || '',
+        'Cancel Reason': o.cancelReason || '',
+        'Stock Restored': o.stockRestored ? 'Yes' : 'No',
+        'Fulfilment Status': o.v2Status || o.status || 'placed',
       }
     })
 
@@ -315,19 +304,34 @@ export function buildExportWorkbookData({
         })
       })
 
-      const hist = o.statusHistory || {}
-      ;['placed', 'shipped', 'delivered'].forEach((evt) => {
-        if (hist[evt]) {
+      if (Array.isArray(o.statusLog) && o.statusLog.length > 0) {
+        o.statusLog.forEach((evt) => {
           historySheet.push({
             'Order ID': o.id,
             Location: o.district || '',
-            Event: evt === 'placed' ? 'Order Placed' : evt === 'shipped' ? 'Order Shipped' : 'Order Delivered',
-            Timestamp: formatDateTime(hist[evt]),
-            Actor: evt === 'placed' ? 'System / Checkout' : 'Verified Admin',
-            Note: evt === 'delivered' && o.feedback?.rating ? `Customer rated ${o.feedback.rating}/5` : '',
+            Event: evt.label || evt.event || '',
+            Timestamp: formatDateTime(evt.timestamp),
+            Actor: evt.actor || 'Verified Admin',
+            Role: evt.actorRole || '',
+            Note: evt.note || '',
           })
-        }
-      })
+        })
+      } else {
+        const hist = o.statusHistory || {}
+        ;['placed', 'shipped', 'delivered'].forEach((evt) => {
+          if (hist[evt]) {
+            historySheet.push({
+              'Order ID': o.id,
+              Location: o.district || '',
+              Event: evt === 'placed' ? 'Order Placed' : evt === 'shipped' ? 'Order Shipped' : 'Order Delivered',
+              Timestamp: formatDateTime(hist[evt]),
+              Actor: evt === 'placed' ? 'System / Checkout' : 'Verified Admin',
+              Role: '',
+              Note: evt === 'delivered' && o.feedback?.rating ? `Customer rated ${o.feedback.rating}/5` : '',
+            })
+          }
+        })
+      }
     })
 
     rawSheets['Orders'] = ordersSheet
@@ -433,27 +437,32 @@ export function buildExportWorkbookData({
     const pricing = pricingService.getConfig()
     const locations = location === 'all' ? getOperationalLocations() : [location]
 
-    const productsSheet = PRODUCTS.map((p) => ({
+    const liveCat = catalogueService.getAll()
+    const productsSheet = liveCat.map((p) => ({
       'Product ID': p.id,
       Number: p.number,
       Name: p.name,
       Slug: p.slug,
       Origin: p.origin,
       Badge: p.badge,
-      'Global In Stock': pricing.varieties?.[p.id]?.inStock !== false ? 'Yes' : 'No',
+      'Sort Order': p.sortOrder,
+      'Image Storage Path': p.imagePath,
+      'Global Active': p.isActive !== false ? 'Yes' : 'No',
+      'Local Price In Stock': pricing.varieties?.[p.id]?.inStock !== false ? 'Yes' : 'No',
       Summary: p.shortNote,
     }))
 
     const varietiesSheet = []
-    PRODUCTS.forEach((p) => {
-      MANGO_SIZES.forEach((sz) => {
-        const s = p.sizes?.[sz] || {}
+    liveCat.forEach((p) => {
+      ;(p.varieties || []).forEach((v) => {
         varietiesSheet.push({
           'Product ID': p.id,
           'Product Name': p.name,
-          'Size Grade': sz,
-          'Weight Range': s.weight || '',
-          'Pack Note': s.packNote || '',
+          'Size Grade': v.label,
+          'Weight Range': v.weight || '',
+          'Pack Note': v.packNote || '',
+          'Sort Order': v.sortOrder,
+          'Active': v.isActive !== false ? 'Yes' : 'No',
         })
       })
     })

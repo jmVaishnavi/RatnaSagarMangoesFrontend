@@ -1,11 +1,14 @@
 /**
- * Unified Auth, Cart & Orders Service Layer (Firebase-Ready Adapter)
+ * Unified Auth, Cart, Orders, Locations, Inventory, Shipping, Settings & Audit Service Layer
+ * (Firebase-Ready Adapter — RatnaSagar V2 Architecture v1.1)
  *
- * Currently backed by localStorage so the entire app works immediately out of the box.
+ * Currently backed by localStorage so the entire storefront & admin console work out of the box.
  * Once you run `npm install firebase` and fill your keys in `.env` / `src/config/firebase.js`,
  * uncomment the `FIREBASE_CONNECT` blocks below to switch seamlessly to Firebase Auth & Firestore.
  */
 import { isFirebaseConfigured } from '../config/firebase'
+import { MANGO_SIZES, PRODUCTS } from '../data/products'
+import { rupeesToPaise } from '../utils/money'
 
 const USERS_KEY = 'kh_users_v1'
 const SESSION_KEY = 'kh_session_v1'
@@ -15,6 +18,17 @@ const PRICING_KEY = 'kh_pricing_v1'
 const ENQUIRIES_KEY = 'kh_enquiries_v1'
 const ADMIN_SESSION_KEY = 'rs_admin_session_v1'
 
+// New V2 collection keys
+const LOCATIONS_KEY = 'rs_locations_v2'
+const SERVICE_AREAS_KEY = 'rs_service_areas_v2'
+const SHIPPING_RULES_KEY = 'rs_shipping_rules_v2'
+const INVENTORY_KEY = 'kh_inventory_v1'
+const SETTINGS_KEY = 'rs_admin_settings_v2'
+const AUDIT_LOGS_KEY = 'rs_admin_logs_v2'
+const ADDRESSES_KEY_PREFIX = 'rs_addresses_v2_'
+const ADMIN_USERS_KEY = 'rs_admin_users_v2'
+const CATALOGUE_KEY = 'rs_catalogue_v2'
+
 export const STORE_UPDATE_EVENT = 'rs-store-updated'
 
 function notifyStoreUpdate() {
@@ -23,6 +37,99 @@ function notifyStoreUpdate() {
   } catch {
     // Ignore non-browser environments
   }
+}
+
+function readJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeJSON(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Ignore storage quota / privacy mode failures
+  }
+}
+
+export const ORDER_STATUSES = ['placed', 'shipped', 'delivered']
+
+export const V2_ORDER_STATUSES = [
+  'pending_payment',
+  'confirmed',
+  'processing',
+  'shipped',
+  'delivered',
+  'cancelled',
+  'expired',
+  'needs_review',
+]
+
+export const V2_STATUS_META = {
+  pending_payment: {
+    label: 'Pending Payment',
+    customerLabel: 'Payment Pending',
+    customerStep: 0,
+    badgeClass: 'bg-[#FEF3D6] text-[#8C5208] border-[#E8AB37]/50',
+  },
+  placed: {
+    label: 'Order Placed',
+    customerLabel: 'Order Placed',
+    customerStep: 0,
+    badgeClass: 'bg-[#F4D8CC] text-[#9E2711] border-[#C97A16]/30',
+  },
+  confirmed: {
+    label: 'Confirmed',
+    customerLabel: 'Order Placed',
+    customerStep: 0,
+    badgeClass: 'bg-[#F4D8CC] text-[#9E2711] border-[#C97A16]/30',
+  },
+  processing: {
+    label: 'Processing / Packing',
+    customerLabel: 'Order Placed',
+    customerStep: 0,
+    badgeClass: 'bg-[#EFE6D5] text-[#6B3E26] border-[#B89572]/50',
+  },
+  shipped: {
+    label: 'Order Shipped',
+    customerLabel: 'Order Shipped',
+    customerStep: 1,
+    badgeClass: 'bg-[#FEF3D6] text-[#8C5208] border-[#E8AB37]/50',
+  },
+  delivered: {
+    label: 'Order Delivered',
+    customerLabel: 'Order Delivered',
+    customerStep: 2,
+    badgeClass: 'bg-[#E1EAE0] text-[#234B26] border-[#234B26]/25',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    customerLabel: 'Cancelled',
+    customerStep: -1,
+    badgeClass: 'bg-[#F4D8CC] text-[#7D1E0C] border-[#9E2711]/40',
+  },
+  expired: {
+    label: 'Expired',
+    customerLabel: 'Reservation Expired',
+    customerStep: -1,
+    badgeClass: 'bg-[#EBE7DC] text-[#66584D] border-[#D6CEBF]',
+  },
+  needs_review: {
+    label: 'Needs Review',
+    customerLabel: 'Under Review',
+    customerStep: 0,
+    badgeClass: 'bg-[#FCE8D5] text-[#9E2711] border-[#C97A16]/50',
+  },
+}
+
+export function normalizeOrderStatus(status) {
+  if (!status) return 'confirmed'
+  if (status === 'placed') return 'confirmed'
+  return status
 }
 
 export const DEFAULT_PRICING_CONFIG = {
@@ -49,6 +156,93 @@ export const DEFAULT_PRICING_CONFIG = {
   updatedAt: null,
 }
 
+const DEFAULT_LOCATIONS = [
+  {
+    id: 'Pune',
+    name: 'Pune',
+    code: 'PNQ',
+    city: 'Pune',
+    state: 'Maharashtra',
+    country: 'India',
+    contactNumber: '+91 7620864696',
+    isActive: true,
+    sortOrder: 1,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'Bangalore',
+    name: 'Bangalore',
+    code: 'BLR',
+    city: 'Bangalore',
+    state: 'Karnataka',
+    country: 'India',
+    contactNumber: '+91 8806509523',
+    isActive: true,
+    sortOrder: 2,
+    updatedAt: new Date().toISOString(),
+  },
+]
+
+const DEFAULT_SERVICE_AREAS = [
+  { pincode: '411001', city: 'Pune', state: 'Maharashtra', locationId: 'Pune', isServiceable: true },
+  { pincode: '411004', city: 'Pune', state: 'Maharashtra', locationId: 'Pune', isServiceable: true },
+  { pincode: '411007', city: 'Pune', state: 'Maharashtra', locationId: 'Pune', isServiceable: true },
+  { pincode: '411014', city: 'Pune', state: 'Maharashtra', locationId: 'Pune', isServiceable: true },
+  { pincode: '411038', city: 'Pune', state: 'Maharashtra', locationId: 'Pune', isServiceable: true },
+  { pincode: '411045', city: 'Pune', state: 'Maharashtra', locationId: 'Pune', isServiceable: true },
+  { pincode: '412101', city: 'Pune', state: 'Maharashtra', locationId: 'Pune', isServiceable: true },
+  { pincode: '560001', city: 'Bangalore', state: 'Karnataka', locationId: 'Bangalore', isServiceable: true },
+  { pincode: '560034', city: 'Bangalore', state: 'Karnataka', locationId: 'Bangalore', isServiceable: true },
+  { pincode: '560038', city: 'Bangalore', state: 'Karnataka', locationId: 'Bangalore', isServiceable: true },
+  { pincode: '560066', city: 'Bangalore', state: 'Karnataka', locationId: 'Bangalore', isServiceable: true },
+  { pincode: '560076', city: 'Bangalore', state: 'Karnataka', locationId: 'Bangalore', isServiceable: true },
+  { pincode: '560102', city: 'Bangalore', state: 'Karnataka', locationId: 'Bangalore', isServiceable: true },
+]
+
+const DEFAULT_SHIPPING_RULES = {
+  Pune: {
+    locationId: 'Pune',
+    flatFee: 60,
+    freeShippingThreshold: 2000,
+    isActive: true,
+    note: 'Direct crate dispatch inside Pune municipal limits',
+    updatedAt: new Date().toISOString(),
+  },
+  Bangalore: {
+    locationId: 'Bangalore',
+    flatFee: 90,
+    freeShippingThreshold: 2500,
+    isActive: true,
+    note: 'Air/surface chilled crate dispatch to Bangalore',
+    updatedAt: new Date().toISOString(),
+  },
+}
+
+const DEFAULT_SETTINGS = {
+  currency: 'INR',
+  lowStockThreshold: 15,
+  reservationMinutes: 20,
+  maxQtyPerOrder: 20,
+  bulkContactPhone: '+91 7620864696',
+  bulkContactEmail: 'ratnasagarmangoes@gmail.com',
+  supportEmail: 'ratnasagarmangoes@gmail.com',
+  checkoutEnabled: true,
+  maintenanceNote: '',
+  updatedAt: null,
+}
+
+const DEFAULT_ADMIN_USERS = [
+  {
+    id: 'admin_ratnasagar',
+    name: 'Ved & Aryan (Owner)',
+    email: 'admin@ratnasagar.in',
+    role: 'owner',
+    isActive: true,
+    emailVerified: true,
+    addedAt: '2026-01-10T09:00:00.000Z',
+  },
+]
+
 function buildSeedOrders() {
   const now = Date.now()
   const day = 86400000
@@ -68,16 +262,41 @@ function buildSeedOrders() {
         pincode: '411004',
       },
       items: [
-        { id: 'alphonso-Large-Pune', productId: 'alphonso', name: 'Alphonso', size: 'Large', subtitle: 'Large (210–230 g / fruit) · Pune', price: 850, quantity: 2 },
+        { id: 'alphonso-Large-Pune', productId: 'alphonso', name: 'Alphonso', size: 'Large', subtitle: 'Large (210–230 g / fruit) · Pune', price: 850, originalPrice: 850, quantity: 2 },
       ],
       subtotal: 1700,
+      subtotalPaise: 170000,
+      originalSubtotal: 1700,
+      discountSavings: 0,
+      shippingFee: 60,
+      shippingFeePaise: 6000,
+      totalAmount: 1760,
+      totalAmountPaise: 176000,
       paymentMode: 'online',
       paymentMethod: 'UPI',
       paymentDetail: 'priya@okicici',
-      paymentStatus: 'paid',
+      paymentStatus: 'captured',
       transactionId: 'TXN44109812',
+      refundStatus: 'none',
+      refundAmount: 0,
+      refundId: '',
+      refundNote: '',
+      courier: '',
+      trackingId: '',
       status: 'placed',
+      v2Status: 'confirmed',
+      stockRestored: false,
       statusHistory: { placed: new Date(now - 2 * 3600000).toISOString(), shipped: null, delivered: null },
+      statusLog: [
+        {
+          event: 'confirmed',
+          label: 'Order Confirmed',
+          actor: 'System / Razorpay Capture',
+          actorRole: 'system',
+          timestamp: new Date(now - 2 * 3600000).toISOString(),
+          note: 'Online payment captured via UPI (priya@okicici).',
+        },
+      ],
       feedback: null,
       createdAt: new Date(now - 2 * 3600000).toISOString(),
     },
@@ -96,21 +315,54 @@ function buildSeedOrders() {
         pincode: '560038',
       },
       items: [
-        { id: 'devgad-Medium-Bangalore', productId: 'devgad', name: 'Devgad', size: 'Medium', subtitle: 'Medium (180–210 g / fruit) · Bangalore', price: 1200, quantity: 2 },
-        { id: 'pairi-Small-Bangalore', productId: 'pairi', name: 'Pairi', size: 'Small', subtitle: 'Small (150–180 g / fruit) · Bangalore', price: 920, quantity: 1 },
+        { id: 'devgad-Medium-Bangalore', productId: 'devgad', name: 'Devgad', size: 'Medium', subtitle: 'Medium (180–210 g / fruit) · Bangalore', price: 1200, originalPrice: 1200, quantity: 2 },
+        { id: 'pairi-Small-Bangalore', productId: 'pairi', name: 'Pairi', size: 'Small', subtitle: 'Small (150–180 g / fruit) · Bangalore', price: 920, originalPrice: 920, quantity: 1 },
       ],
       subtotal: 3320,
+      subtotalPaise: 332000,
+      originalSubtotal: 3320,
+      discountSavings: 0,
+      shippingFee: 0,
+      shippingFeePaise: 0,
+      totalAmount: 3320,
+      totalAmountPaise: 332000,
       paymentMode: 'online',
       paymentMethod: 'Card',
       paymentDetail: '•••• 4821',
-      paymentStatus: 'paid',
+      paymentStatus: 'captured',
       transactionId: 'TXN33908145',
+      refundStatus: 'none',
+      refundAmount: 0,
+      refundId: '',
+      refundNote: '',
+      courier: 'BlueDart Surface',
+      trackingId: 'BD778219044IN',
       status: 'shipped',
+      v2Status: 'shipped',
+      stockRestored: false,
       statusHistory: {
         placed: new Date(now - 2 * day).toISOString(),
         shipped: new Date(now - 1 * day).toISOString(),
         delivered: null,
       },
+      statusLog: [
+        {
+          event: 'confirmed',
+          label: 'Order Confirmed',
+          actor: 'System / Razorpay Capture',
+          actorRole: 'system',
+          timestamp: new Date(now - 2 * day).toISOString(),
+          note: 'Online payment captured via Card (•••• 4821).',
+        },
+        {
+          event: 'shipped',
+          label: 'Order Shipped',
+          actor: 'Ved & Aryan (Admin)',
+          actorRole: 'owner',
+          timestamp: new Date(now - 1 * day).toISOString(),
+          note: 'Dispatched via BlueDart Surface · AWB BD778219044IN',
+        },
+      ],
       feedback: null,
       createdAt: new Date(now - 2 * day).toISOString(),
     },
@@ -129,20 +381,61 @@ function buildSeedOrders() {
         pincode: '411045',
       },
       items: [
-        { id: 'alphonso-Medium-Pune', productId: 'alphonso', name: 'Alphonso', size: 'Medium', subtitle: 'Medium (180–210 g / fruit) · Pune', price: 750, quantity: 3 },
+        { id: 'alphonso-Medium-Pune', productId: 'alphonso', name: 'Alphonso', size: 'Medium', subtitle: 'Medium (180–210 g / fruit) · Pune', price: 750, originalPrice: 750, quantity: 3 },
       ],
       subtotal: 2250,
+      subtotalPaise: 225000,
+      originalSubtotal: 2250,
+      discountSavings: 0,
+      shippingFee: 0,
+      shippingFeePaise: 0,
+      totalAmount: 2250,
+      totalAmountPaise: 225000,
       paymentMode: 'online',
       paymentMethod: 'Net Banking',
       paymentDetail: 'HDFC Bank',
-      paymentStatus: 'paid',
+      paymentStatus: 'captured',
       transactionId: 'TXN22876541',
+      refundStatus: 'none',
+      refundAmount: 0,
+      refundId: '',
+      refundNote: '',
+      courier: 'RatnaSagar Direct Van',
+      trackingId: 'RS-PNQ-4091',
       status: 'delivered',
+      v2Status: 'delivered',
+      stockRestored: false,
       statusHistory: {
         placed: new Date(now - 6 * day).toISOString(),
         shipped: new Date(now - 5 * day).toISOString(),
         delivered: new Date(now - 3 * day).toISOString(),
       },
+      statusLog: [
+        {
+          event: 'confirmed',
+          label: 'Order Confirmed',
+          actor: 'System / Razorpay Capture',
+          actorRole: 'system',
+          timestamp: new Date(now - 6 * day).toISOString(),
+          note: 'Online payment captured via HDFC Net Banking.',
+        },
+        {
+          event: 'shipped',
+          label: 'Order Shipped',
+          actor: 'Ved & Aryan (Admin)',
+          actorRole: 'owner',
+          timestamp: new Date(now - 5 * day).toISOString(),
+          note: 'Loaded onto Pune morning route.',
+        },
+        {
+          event: 'delivered',
+          label: 'Order Delivered',
+          actor: 'Ved & Aryan (Admin)',
+          actorRole: 'owner',
+          timestamp: new Date(now - 3 * day).toISOString(),
+          note: 'Handed over in good condition.',
+        },
+      ],
       feedback: {
         rating: 5,
         comment: 'Genuine Ratnagiri fragrance and zero carbide taste. Whole family loved it!',
@@ -165,20 +458,53 @@ function buildSeedOrders() {
         pincode: '560034',
       },
       items: [
-        { id: 'alphonso-Large-Bangalore', productId: 'alphonso', name: 'Alphonso', size: 'Large', subtitle: 'Large (210–230 g / fruit) · Bangalore', price: 1300, quantity: 1 },
+        { id: 'alphonso-Large-Bangalore', productId: 'alphonso', name: 'Alphonso', size: 'Large', subtitle: 'Large (210–230 g / fruit) · Bangalore', price: 1300, originalPrice: 1300, quantity: 1 },
       ],
       subtotal: 1300,
+      subtotalPaise: 130000,
+      originalSubtotal: 1300,
+      discountSavings: 0,
+      shippingFee: 90,
+      shippingFeePaise: 9000,
+      totalAmount: 1390,
+      totalAmountPaise: 139000,
       paymentMode: 'online',
       paymentMethod: 'UPI',
       paymentDetail: 'sidrao@ybl',
-      paymentStatus: 'paid',
+      paymentStatus: 'captured',
       transactionId: 'TXN19874421',
+      refundStatus: 'none',
+      refundAmount: 0,
+      refundId: '',
+      refundNote: '',
+      courier: 'Delhivery Express',
+      trackingId: 'DLV5510922',
       status: 'delivered',
+      v2Status: 'delivered',
+      stockRestored: false,
       statusHistory: {
         placed: new Date(now - 8 * day).toISOString(),
         shipped: new Date(now - 7 * day).toISOString(),
         delivered: new Date(now - 5 * day).toISOString(),
       },
+      statusLog: [
+        {
+          event: 'confirmed',
+          label: 'Order Confirmed',
+          actor: 'System / Razorpay Capture',
+          actorRole: 'system',
+          timestamp: new Date(now - 8 * day).toISOString(),
+          note: 'Online payment captured via UPI.',
+        },
+        {
+          event: 'delivered',
+          label: 'Order Delivered',
+          actor: 'Ved & Aryan (Admin)',
+          actorRole: 'owner',
+          timestamp: new Date(now - 5 * day).toISOString(),
+          note: 'Delivered safely.',
+        },
+      ],
       feedback: {
         rating: 4,
         comment: 'Very sweet King size boxes, packed neatly without bruising.',
@@ -201,16 +527,49 @@ function buildSeedOrders() {
         pincode: '411038',
       },
       items: [
-        { id: 'pairi-Medium-Pune', productId: 'pairi', name: 'Pairi', size: 'Medium', subtitle: 'Medium (180–210 g / fruit) · Pune', price: 700, quantity: 2 },
+        { id: 'pairi-Medium-Pune', productId: 'pairi', name: 'Pairi', size: 'Medium', subtitle: 'Medium (180–210 g / fruit) · Pune', price: 700, originalPrice: 700, quantity: 2 },
       ],
       subtotal: 1400,
+      subtotalPaise: 140000,
+      originalSubtotal: 1400,
+      discountSavings: 0,
+      shippingFee: 60,
+      shippingFeePaise: 6000,
+      totalAmount: 1460,
+      totalAmountPaise: 146000,
       paymentMode: 'online',
       paymentMethod: 'UPI',
       paymentDetail: 'neha@paytm',
-      paymentStatus: 'paid',
+      paymentStatus: 'captured',
       transactionId: 'TXN51200488',
+      refundStatus: 'none',
+      refundAmount: 0,
+      refundId: '',
+      refundNote: '',
+      courier: '',
+      trackingId: '',
       status: 'placed',
+      v2Status: 'processing',
+      stockRestored: false,
       statusHistory: { placed: new Date(now - 45 * 60000).toISOString(), shipped: null, delivered: null },
+      statusLog: [
+        {
+          event: 'confirmed',
+          label: 'Order Confirmed',
+          actor: 'System / Razorpay Capture',
+          actorRole: 'system',
+          timestamp: new Date(now - 45 * 60000).toISOString(),
+          note: 'Online payment captured via Paytm UPI.',
+        },
+        {
+          event: 'processing',
+          label: 'Processing / Packing',
+          actor: 'Ved & Aryan (Admin)',
+          actorRole: 'owner',
+          timestamp: new Date(now - 20 * 60000).toISOString(),
+          note: 'Grading Pairi crates in hay cushion boxes.',
+        },
+      ],
       feedback: null,
       createdAt: new Date(now - 45 * 60000).toISOString(),
     },
@@ -259,59 +618,69 @@ function buildSeedEnquiries() {
   ]
 }
 
-/*
-// FIREBASE_CONNECT: Uncomment after `npm install firebase`
-import { initializeApp } from 'firebase/app'
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  updateProfile,
-} from 'firebase/auth'
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  getDoc,
-  getDocs,
-  updateDoc,
-  query,
-  where,
-  orderBy,
-  collection,
-  addDoc,
-  serverTimestamp,
-} from 'firebase/firestore'
-import { firebaseConfig } from '../config/firebase'
-
-const app = isFirebaseConfigured() ? initializeApp(firebaseConfig) : null
-export const auth = app ? getAuth(app) : null
-export const db = app ? getFirestore(app) : null
-*/
-
-function readJSON(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback
-  } catch {
-    return fallback
-  }
+function buildSeedInventory() {
+  const inv = {}
+  const now = new Date().toISOString()
+  DEFAULT_LOCATIONS.forEach((loc) => {
+    PRODUCTS.forEach((product) => {
+      MANGO_SIZES.forEach((size) => {
+        const key = `${loc.id}_${product.id}_${size}`
+        const physicalStock =
+          product.id === 'devgad' && size === 'Large'
+            ? 12
+            : size === 'Medium'
+              ? 85
+              : 55
+        inv[key] = {
+          locationId: loc.id,
+          productId: product.id,
+          size,
+          catalogItemId: key,
+          physicalStock,
+          reservedStock: 0,
+          lowStockThreshold: 15,
+          isActive: true,
+          updatedAt: now,
+        }
+      })
+    })
+  })
+  return inv
 }
-
-function writeJSON(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // Ignore storage quota / privacy mode failures
-  }
-}
-
-export const ORDER_STATUSES = ['placed', 'shipped', 'delivered']
 
 export const backendStatus = {
   provider: isFirebaseConfigured() ? 'firebase-ready' : 'local-demo',
   isFirebaseConfigured: isFirebaseConfigured(),
+}
+
+// ---------- APPEND-ONLY AUDIT LOG (adminLogs/{logId}) ----------
+export const auditLogService = {
+  getAll() {
+    return readJSON(AUDIT_LOGS_KEY, [])
+  },
+
+  append({ action, target = '', location = 'all', oldValue = null, newValue = null, actor = null, note = '' }) {
+    const entry = {
+      id: `LOG-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`,
+      action,
+      target,
+      location,
+      oldValue,
+      newValue,
+      note,
+      actorUid: actor?.id || 'admin_ratnasagar',
+      actorName: actor?.name || 'Verified Admin',
+      actorEmail: actor?.email || 'admin@ratnasagar.in',
+      actorRole: actor?.role || 'owner',
+      timestamp: new Date().toISOString(),
+    }
+    // FIREBASE_CONNECT:
+    // Written atomically inside Python Cloud Functions for important business mutations.
+    const list = readJSON(AUDIT_LOGS_KEY, [])
+    writeJSON(AUDIT_LOGS_KEY, [entry, ...list].slice(0, 500))
+    notifyStoreUpdate()
+    return entry
+  },
 }
 
 // ---------- AUTH ----------
@@ -324,16 +693,7 @@ export const authService = {
     const cleanName = name.trim()
     const cleanEmail = email.trim().toLowerCase()
 
-    // FIREBASE_CONNECT:
-    // if (auth && db) {
-    //   const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password)
-    //   await updateProfile(cred.user, { displayName: cleanName })
-    //   await setDoc(doc(db, 'users', cred.user.uid), {
-    //     name: cleanName, email: cleanEmail, createdAt: serverTimestamp()
-    //   })
-    //   return { ok: true, user: { id: cred.user.uid, name: cleanName, email: cleanEmail } }
-    // }
-
+    // FIREBASE_CONNECT: createUserWithEmailAndPassword + sendEmailVerification + setDoc(users/{uid})
     const users = readJSON(USERS_KEY, [])
     if (users.some((u) => u.email === cleanEmail)) {
       return { ok: false, error: 'An account with this email already exists. Try logging in.' }
@@ -343,6 +703,7 @@ export const authService = {
       name: cleanName,
       email: cleanEmail,
       password, // Local demo only — replaced by Firebase Auth once connected
+      emailVerified: true,
       createdAt: new Date().toISOString(),
     }
     writeJSON(USERS_KEY, [...users, newUser])
@@ -350,6 +711,7 @@ export const authService = {
       id: newUser.id,
       name: newUser.name,
       email: newUser.email,
+      emailVerified: true,
       phone: '',
       defaultAddress: '',
       defaultCity: 'Pune',
@@ -362,12 +724,7 @@ export const authService = {
   async login({ email, password }) {
     const cleanEmail = email.trim().toLowerCase()
 
-    // FIREBASE_CONNECT:
-    // if (auth) {
-    //   const cred = await signInWithEmailAndPassword(auth, cleanEmail, password)
-    //   return { ok: true, user: { id: cred.user.uid, name: cred.user.displayName || cleanEmail, email: cleanEmail } }
-    // }
-
+    // FIREBASE_CONNECT: signInWithEmailAndPassword
     const users = readJSON(USERS_KEY, [])
     const match = users.find((u) => u.email === cleanEmail)
     if (!match || match.password !== password) {
@@ -377,6 +734,7 @@ export const authService = {
       id: match.id,
       name: match.name,
       email: match.email,
+      emailVerified: match.emailVerified !== false,
       phone: match.phone || '',
       defaultAddress: match.defaultAddress || '',
       defaultCity: match.defaultCity || 'Pune',
@@ -396,17 +754,6 @@ export const authService = {
     if (cleanName.length < 2) {
       return { ok: false, error: 'Please enter a valid full name (at least 2 characters).' }
     }
-
-    // FIREBASE_CONNECT:
-    // if (auth?.currentUser) {
-    //   await updateProfile(auth.currentUser, { displayName: cleanName })
-    // }
-    // if (db && userId) {
-    //   await updateDoc(doc(db, 'users', userId), {
-    //     name: cleanName, phone: cleanPhone, defaultAddress: cleanAddress,
-    //     defaultCity: cleanCity, pincode: cleanPincode, updatedAt: serverTimestamp(),
-    //   })
-    // }
 
     const users = readJSON(USERS_KEY, [])
     let updatedUser = null
@@ -452,14 +799,6 @@ export const authService = {
       return { ok: false, error: 'New password must be different from your current password.' }
     }
 
-    // FIREBASE_CONNECT:
-    // if (auth?.currentUser) {
-    //   const cred = EmailAuthProvider.credential(auth.currentUser.email, currentPassword)
-    //   await reauthenticateWithCredential(auth.currentUser, cred)
-    //   await updatePassword(auth.currentUser, newPassword)
-    //   return { ok: true }
-    // }
-
     const users = readJSON(USERS_KEY, [])
     const target = users.find((u) => u.id === userId)
     if (!target) {
@@ -476,13 +815,8 @@ export const authService = {
   },
 
   async deleteAccount(userId) {
-    // FIREBASE_CONNECT:
-    // if (auth?.currentUser) await deleteUser(auth.currentUser)
     const users = readJSON(USERS_KEY, [])
-    writeJSON(
-      USERS_KEY,
-      users.filter((u) => u.id !== userId)
-    )
+    writeJSON(USERS_KEY, users.filter((u) => u.id !== userId))
     try {
       localStorage.removeItem(SESSION_KEY)
     } catch {
@@ -492,13 +826,515 @@ export const authService = {
   },
 
   async logout() {
-    // FIREBASE_CONNECT:
-    // if (auth) await signOut(auth)
     try {
       localStorage.removeItem(SESSION_KEY)
     } catch {
       // Ignore
     }
+  },
+}
+
+// ---------- SAVED ADDRESSES (users/{uid}/addresses/{addressId}) ----------
+export const addressesService = {
+  getAll(userId) {
+    if (!userId) return []
+    const list = readJSON(`${ADDRESSES_KEY_PREFIX}${userId}`, [])
+    return Array.isArray(list) ? list : []
+  },
+
+  save(userId, addr) {
+    if (!userId) return { ok: false, error: 'User not signed in.' }
+    const existing = this.getAll(userId)
+    const id = addr.id || `addr_${Date.now()}`
+    const shouldBeDefault = addr.isDefault || existing.length === 0
+    const nextEntry = {
+      id,
+      label: (addr.label || 'Home').trim(),
+      fullName: (addr.fullName || '').trim(),
+      phone: (addr.phone || '').trim(),
+      street: (addr.street || '').trim(),
+      landmark: (addr.landmark || '').trim(),
+      city: (addr.city || 'Pune').trim(),
+      pincode: (addr.pincode || '').trim(),
+      isDefault: shouldBeDefault,
+      updatedAt: new Date().toISOString(),
+    }
+    const exists = existing.some((a) => a.id === id)
+    let next = exists
+      ? existing.map((a) => (a.id === id ? nextEntry : a))
+      : [nextEntry, ...existing]
+    if (shouldBeDefault) {
+      next = next.map((a) => ({ ...a, isDefault: a.id === id }))
+    }
+    // FIREBASE_CONNECT: setDoc(doc(db, 'users', userId, 'addresses', id), nextEntry)
+    writeJSON(`${ADDRESSES_KEY_PREFIX}${userId}`, next)
+    notifyStoreUpdate()
+    return { ok: true, address: nextEntry, list: next }
+  },
+
+  remove(userId, addressId) {
+    const existing = this.getAll(userId)
+    let next = existing.filter((a) => a.id !== addressId)
+    if (next.length > 0 && !next.some((a) => a.isDefault)) {
+      next[0] = { ...next[0], isDefault: true }
+    }
+    // FIREBASE_CONNECT: deleteDoc(doc(db, 'users', userId, 'addresses', addressId))
+    writeJSON(`${ADDRESSES_KEY_PREFIX}${userId}`, next)
+    notifyStoreUpdate()
+    return { ok: true, list: next }
+  },
+
+  setDefault(userId, addressId) {
+    const existing = this.getAll(userId)
+    const next = existing.map((a) => ({ ...a, isDefault: a.id === addressId }))
+    writeJSON(`${ADDRESSES_KEY_PREFIX}${userId}`, next)
+    notifyStoreUpdate()
+    return { ok: true, list: next }
+  },
+}
+
+// ---------- LOCATIONS (locations/{locationId}) ----------
+export const locationsService = {
+  getAll() {
+    const saved = readJSON(LOCATIONS_KEY, null)
+    if (!Array.isArray(saved) || saved.length === 0) {
+      writeJSON(LOCATIONS_KEY, DEFAULT_LOCATIONS)
+      return DEFAULT_LOCATIONS
+    }
+    return [...saved].sort((a, b) => (a.sortOrder || 99) - (b.sortOrder || 99))
+  },
+
+  getActive() {
+    return this.getAll().filter((l) => l.isActive !== false)
+  },
+
+  save(loc, actor = null) {
+    const list = this.getAll()
+    const cleanName = (loc.name || '').trim()
+    if (!cleanName) return { ok: false, error: 'Location name is required.' }
+    const id = loc.id || cleanName.replace(/\s+/g, '')
+    const prev = list.find((l) => l.id === id) || null
+    const nextItem = {
+      id,
+      name: cleanName,
+      code: (loc.code || cleanName.slice(0, 3)).toUpperCase(),
+      city: (loc.city || cleanName).trim(),
+      state: (loc.state || 'Maharashtra').trim(),
+      country: (loc.country || 'India').trim(),
+      contactNumber: (loc.contactNumber || '+91 7620864696').trim(),
+      isActive: loc.isActive !== false,
+      sortOrder: Number(loc.sortOrder) || (prev ? prev.sortOrder : list.length + 1),
+      updatedAt: new Date().toISOString(),
+    }
+    const nextList = prev
+      ? list.map((l) => (l.id === id ? nextItem : l))
+      : [...list, nextItem]
+    writeJSON(LOCATIONS_KEY, nextList)
+    auditLogService.append({
+      action: prev ? 'location_updated' : 'location_created',
+      target: `locations/${id}`,
+      location: id,
+      oldValue: prev ? { name: prev.name, isActive: prev.isActive, contactNumber: prev.contactNumber } : null,
+      newValue: { name: nextItem.name, isActive: nextItem.isActive, contactNumber: nextItem.contactNumber },
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, location: nextItem, list: nextList }
+  },
+}
+
+// ---------- SERVICE AREAS / PINCODES (serviceAreas/{pincode}) ----------
+export const serviceAreasService = {
+  getAll() {
+    const saved = readJSON(SERVICE_AREAS_KEY, null)
+    if (!Array.isArray(saved) || saved.length === 0) {
+      writeJSON(SERVICE_AREAS_KEY, DEFAULT_SERVICE_AREAS)
+      return DEFAULT_SERVICE_AREAS
+    }
+    return saved
+  },
+
+  /**
+   * Checks a 6-digit Indian pincode against explicit serviceAreas entries
+   * first, then falls back to Pune (411xxx/412xxx) and Bangalore (560xxx) prefixes.
+   */
+  checkPincode(rawPin) {
+    const pincode = String(rawPin || '').replace(/\D/g, '').slice(0, 6)
+    if (pincode.length !== 6) {
+      return { valid: false, serviceable: false, pincode, message: 'Enter a valid 6-digit pincode.' }
+    }
+    const activeLocIds = new Set(locationsService.getActive().map((l) => l.id))
+    const areas = this.getAll()
+    const exact = areas.find((a) => a.pincode === pincode)
+    if (exact) {
+      const ok = exact.isServiceable !== false && activeLocIds.has(exact.locationId)
+      return {
+        valid: true,
+        serviceable: ok,
+        pincode,
+        locationId: exact.locationId,
+        city: exact.city,
+        message: ok
+          ? `We deliver directly to ${pincode} (${exact.city})!`
+          : `Pincode ${pincode} is currently paused for direct checkout. Order via WhatsApp.`,
+      }
+    }
+    // Convenient prefix fallback for demo until full Firestore pincode table is imported
+    if ((pincode.startsWith('411') || pincode.startsWith('412')) && activeLocIds.has('Pune')) {
+      return {
+        valid: true,
+        serviceable: true,
+        pincode,
+        locationId: 'Pune',
+        city: 'Pune',
+        message: `Direct delivery available in Pune (${pincode}).`,
+      }
+    }
+    if (pincode.startsWith('560') && activeLocIds.has('Bangalore')) {
+      return {
+        valid: true,
+        serviceable: true,
+        pincode,
+        locationId: 'Bangalore',
+        city: 'Bangalore',
+        message: `Direct delivery available in Bangalore (${pincode}).`,
+      }
+    }
+    return {
+      valid: true,
+      serviceable: false,
+      pincode,
+      locationId: 'Other',
+      city: '',
+      message: `Pincode ${pincode} is outside direct checkout zones. Message us on WhatsApp for courier options.`,
+    }
+  },
+
+  save(area, actor = null) {
+    const pincode = String(area.pincode || '').replace(/\D/g, '').slice(0, 6)
+    if (pincode.length !== 6) return { ok: false, error: 'Pincode must be exactly 6 digits.' }
+    const list = this.getAll()
+    const prev = list.find((a) => a.pincode === pincode) || null
+    const nextItem = {
+      pincode,
+      city: (area.city || area.locationId || 'Pune').trim(),
+      state: (area.state || (area.locationId === 'Bangalore' ? 'Karnataka' : 'Maharashtra')).trim(),
+      locationId: area.locationId || 'Pune',
+      isServiceable: area.isServiceable !== false,
+    }
+    const nextList = prev
+      ? list.map((a) => (a.pincode === pincode ? nextItem : a))
+      : [nextItem, ...list]
+    writeJSON(SERVICE_AREAS_KEY, nextList)
+    auditLogService.append({
+      action: prev ? 'pincode_updated' : 'pincode_added',
+      target: `serviceAreas/${pincode}`,
+      location: nextItem.locationId,
+      oldValue: prev,
+      newValue: nextItem,
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, area: nextItem, list: nextList }
+  },
+
+  remove(pincode, actor = null) {
+    const list = this.getAll()
+    const prev = list.find((a) => a.pincode === pincode) || null
+    const nextList = list.filter((a) => a.pincode !== pincode)
+    writeJSON(SERVICE_AREAS_KEY, nextList)
+    if (prev) {
+      auditLogService.append({
+        action: 'pincode_removed',
+        target: `serviceAreas/${pincode}`,
+        location: prev.locationId,
+        oldValue: prev,
+        newValue: null,
+        actor,
+      })
+    }
+    notifyStoreUpdate()
+    return { ok: true, list: nextList }
+  },
+}
+
+// ---------- SHIPPING RULES (shippingRules/{locationId}/rules/default) ----------
+export const shippingService = {
+  getAll() {
+    const saved = readJSON(SHIPPING_RULES_KEY, null)
+    if (!saved || typeof saved !== 'object') {
+      writeJSON(SHIPPING_RULES_KEY, DEFAULT_SHIPPING_RULES)
+      return DEFAULT_SHIPPING_RULES
+    }
+    return { ...DEFAULT_SHIPPING_RULES, ...saved }
+  },
+
+  getRule(locationId) {
+    const all = this.getAll()
+    return all[locationId] || { locationId, flatFee: 0, freeShippingThreshold: 0, isActive: false, note: '' }
+  },
+
+  saveRule(locationId, rule, actor = null) {
+    const all = this.getAll()
+    const prev = all[locationId] || null
+    const nextRule = {
+      locationId,
+      flatFee: Math.max(0, Math.round(Number(rule.flatFee) || 0)),
+      flatFeePaise: rupeesToPaise(Math.max(0, Math.round(Number(rule.flatFee) || 0))),
+      freeShippingThreshold: Math.max(0, Math.round(Number(rule.freeShippingThreshold) || 0)),
+      isActive: rule.isActive !== false,
+      note: (rule.note || '').trim(),
+      updatedAt: new Date().toISOString(),
+    }
+    const nextAll = { ...all, [locationId]: nextRule }
+    // FIREBASE_CONNECT: Cloud Function updateShippingRule
+    writeJSON(SHIPPING_RULES_KEY, nextAll)
+    auditLogService.append({
+      action: 'shipping_rule_updated',
+      target: `shippingRules/${locationId}`,
+      location: locationId,
+      oldValue: prev ? { flatFee: prev.flatFee, freeShippingThreshold: prev.freeShippingThreshold, isActive: prev.isActive } : null,
+      newValue: { flatFee: nextRule.flatFee, freeShippingThreshold: nextRule.freeShippingThreshold, isActive: nextRule.isActive },
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, rule: nextRule }
+  },
+}
+
+// ---------- INVENTORY (inventory/{locationId}/items/{catalogItemId}) ----------
+export const inventoryService = {
+  _ensureSeed() {
+    const saved = readJSON(INVENTORY_KEY, null)
+    if (!saved || typeof saved !== 'object' || Object.keys(saved).length === 0) {
+      const seed = buildSeedInventory()
+      writeJSON(INVENTORY_KEY, seed)
+      return seed
+    }
+    return saved
+  },
+
+  getAllMap() {
+    return this._ensureSeed()
+  },
+
+  getAllList(locationFilter = 'all') {
+    const map = this._ensureSeed()
+    return Object.values(map)
+      .filter((item) => locationFilter === 'all' || item.locationId === locationFilter)
+      .map((item) => {
+        const physicalStock = Math.max(0, Math.floor(Number(item.physicalStock) || 0))
+        const reservedStock = Math.max(0, Math.floor(Number(item.reservedStock) || 0))
+        const availableStock = Math.max(0, physicalStock - reservedStock)
+        const lowStockThreshold = Math.max(0, Math.floor(Number(item.lowStockThreshold) || 15))
+        return {
+          ...item,
+          physicalStock,
+          reservedStock,
+          availableStock,
+          lowStockThreshold,
+          isLowStock: availableStock > 0 && availableStock <= lowStockThreshold,
+          isOutOfStock: availableStock === 0 || item.isActive === false,
+        }
+      })
+  },
+
+  getItem(locationId, productId, size) {
+    const key = `${locationId}_${productId}_${size}`
+    const map = this._ensureSeed()
+    const item = map[key]
+    if (!item) return null
+    const physicalStock = Math.max(0, Math.floor(Number(item.physicalStock) || 0))
+    const reservedStock = Math.max(0, Math.floor(Number(item.reservedStock) || 0))
+    return {
+      ...item,
+      physicalStock,
+      reservedStock,
+      availableStock: Math.max(0, physicalStock - reservedStock),
+    }
+  },
+
+  updateItem({ locationId, productId, size, newTotalStock, lowStockThreshold, isActive, reason = '', actor = null }) {
+    const map = this._ensureSeed()
+    const key = `${locationId}_${productId}_${size}`
+    const prev = map[key] || {
+      locationId,
+      productId,
+      size,
+      catalogItemId: key,
+      physicalStock: 0,
+      reservedStock: 0,
+      lowStockThreshold: 15,
+      isActive: true,
+    }
+    const parsedStock =
+      newTotalStock === undefined || newTotalStock === null || newTotalStock === ''
+        ? prev.physicalStock
+        : Math.max(0, Math.floor(Number(newTotalStock) || 0))
+    const parsedThreshold =
+      lowStockThreshold === undefined || lowStockThreshold === null || lowStockThreshold === ''
+        ? prev.lowStockThreshold
+        : Math.max(0, Math.floor(Number(lowStockThreshold) || 0))
+    const nextItem = {
+      ...prev,
+      physicalStock: parsedStock,
+      lowStockThreshold: parsedThreshold,
+      isActive: isActive === undefined ? prev.isActive !== false : Boolean(isActive),
+      updatedAt: new Date().toISOString(),
+    }
+    // FIREBASE_CONNECT: Python Cloud Function updateInventory (sets new TOTAL physical stock)
+    writeJSON(INVENTORY_KEY, { ...map, [key]: nextItem })
+    auditLogService.append({
+      action: 'inventory_updated',
+      target: `inventory/${locationId}/${key}`,
+      location: locationId,
+      oldValue: { physicalStock: prev.physicalStock, lowStockThreshold: prev.lowStockThreshold, isActive: prev.isActive },
+      newValue: { physicalStock: nextItem.physicalStock, lowStockThreshold: nextItem.lowStockThreshold, isActive: nextItem.isActive },
+      note: reason || 'Manual stock adjustment',
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, item: nextItem }
+  },
+
+  restoreFromCancelledOrder(order, actor = null) {
+    const map = this._ensureSeed()
+    const nextMap = { ...map }
+    ;(order.items || []).forEach((item) => {
+      const productId = item.productId || String(item.name || '').toLowerCase()
+      const size = item.size || 'Medium'
+      const key = `${order.district}_${productId}_${size}`
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1))
+      if (nextMap[key]) {
+        nextMap[key] = {
+          ...nextMap[key],
+          physicalStock: Math.max(0, (Number(nextMap[key].physicalStock) || 0) + qty),
+          updatedAt: new Date().toISOString(),
+        }
+      }
+    })
+    writeJSON(INVENTORY_KEY, nextMap)
+    auditLogService.append({
+      action: 'inventory_restored_cancel',
+      target: `orders/${order.id}`,
+      location: order.district,
+      note: `Restored stock from cancelled order ${order.id}`,
+      actor,
+    })
+    notifyStoreUpdate()
+  },
+
+  decrementForNewOrder(items, district) {
+    const map = this._ensureSeed()
+    const nextMap = { ...map }
+    ;(items || []).forEach((item) => {
+      const productId = item.productId || String(item.name || '').toLowerCase()
+      const size = item.size || 'Medium'
+      const key = `${district}_${productId}_${size}`
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1))
+      if (nextMap[key]) {
+        nextMap[key] = {
+          ...nextMap[key],
+          physicalStock: Math.max(0, (Number(nextMap[key].physicalStock) || 0) - qty),
+          updatedAt: new Date().toISOString(),
+        }
+      }
+    })
+    writeJSON(INVENTORY_KEY, nextMap)
+    notifyStoreUpdate()
+  },
+}
+
+// ---------- ADMIN SETTINGS (adminSettings/general) ----------
+export const settingsService = {
+  get() {
+    const saved = readJSON(SETTINGS_KEY, null)
+    return { ...DEFAULT_SETTINGS, ...(saved || {}) }
+  },
+
+  save(patch, actor = null) {
+    const prev = this.get()
+    const next = {
+      ...prev,
+      ...patch,
+      lowStockThreshold: Math.max(1, Math.floor(Number(patch.lowStockThreshold ?? prev.lowStockThreshold) || 15)),
+      reservationMinutes: Math.max(5, Math.min(120, Math.floor(Number(patch.reservationMinutes ?? prev.reservationMinutes) || 20))),
+      maxQtyPerOrder: Math.max(1, Math.min(100, Math.floor(Number(patch.maxQtyPerOrder ?? prev.maxQtyPerOrder) || 20))),
+      checkoutEnabled: patch.checkoutEnabled === undefined ? prev.checkoutEnabled !== false : Boolean(patch.checkoutEnabled),
+      updatedAt: new Date().toISOString(),
+    }
+    writeJSON(SETTINGS_KEY, next)
+    auditLogService.append({
+      action: 'settings_updated',
+      target: 'adminSettings/general',
+      location: 'all',
+      oldValue: { checkoutEnabled: prev.checkoutEnabled, maxQtyPerOrder: prev.maxQtyPerOrder, reservationMinutes: prev.reservationMinutes },
+      newValue: { checkoutEnabled: next.checkoutEnabled, maxQtyPerOrder: next.maxQtyPerOrder, reservationMinutes: next.reservationMinutes },
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, settings: next }
+  },
+}
+
+// ---------- ADMIN USERS ROSTER (Frontend UI ready for backend custom claims) ----------
+export const adminUsersService = {
+  getAll() {
+    const saved = readJSON(ADMIN_USERS_KEY, null)
+    if (!Array.isArray(saved) || saved.length === 0) {
+      writeJSON(ADMIN_USERS_KEY, DEFAULT_ADMIN_USERS)
+      return DEFAULT_ADMIN_USERS
+    }
+    return saved
+  },
+
+  add({ name, email, role = 'admin' }, actor = null) {
+    const cleanEmail = String(email || '').trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Enter a valid admin email address.' }
+    }
+    const list = this.getAll()
+    if (list.some((a) => a.email.toLowerCase() === cleanEmail)) {
+      return { ok: false, error: 'This email is already an admin.' }
+    }
+    const entry = {
+      id: `adm_${Date.now()}`,
+      name: (name || cleanEmail.split('@')[0]).trim(),
+      email: cleanEmail,
+      role,
+      isActive: true,
+      emailVerified: true,
+      addedAt: new Date().toISOString(),
+    }
+    writeJSON(ADMIN_USERS_KEY, [...list, entry])
+    auditLogService.append({
+      action: 'admin_user_added',
+      target: `adminUsers/${cleanEmail}`,
+      newValue: { name: entry.name, email: entry.email, role: entry.role },
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, list: this.getAll() }
+  },
+
+  remove(email, actor = null) {
+    const list = this.getAll()
+    const activeAdmins = list.filter((a) => a.isActive !== false)
+    if (activeAdmins.length <= 1) {
+      return { ok: false, error: 'Cannot remove the last active admin account.' }
+    }
+    const target = list.find((a) => a.email.toLowerCase() === String(email).toLowerCase())
+    if (!target) return { ok: false, error: 'Admin user not found.' }
+    const next = list.filter((a) => a.email.toLowerCase() !== String(email).toLowerCase())
+    writeJSON(ADMIN_USERS_KEY, next)
+    auditLogService.append({
+      action: 'admin_user_removed',
+      target: `adminUsers/${target.email}`,
+      oldValue: { email: target.email, role: target.role },
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, list: next }
   },
 }
 
@@ -510,10 +1346,6 @@ export const cartService = {
   },
 
   async save(items, userId = null) {
-    // FIREBASE_CONNECT:
-    // if (db && userId) {
-    //   await setDoc(doc(db, 'carts', userId), { items, updatedAt: serverTimestamp() })
-    // }
     const key = userId ? `${CART_KEY}_${userId}` : CART_KEY
     writeJSON(key, items)
   },
@@ -536,13 +1368,29 @@ export const orderService = {
   },
 
   getOrders(userId = null) {
-    const all = readJSON(ORDERS_KEY, [])
+    const all = this._ensureSeed()
     if (!userId) return all
     return all.filter((o) => o.userId === userId)
   },
 
-  async placeOrder({ user, items, subtotal, district, address, paymentMethod, paymentDetail }) {
+  async placeOrder({
+    user,
+    items,
+    subtotal,
+    originalSubtotal = null,
+    discountSavings = 0,
+    shippingFee = 0,
+    totalAmount = null,
+    district,
+    address,
+    paymentMethod,
+    paymentDetail,
+  }) {
     const now = new Date().toISOString()
+    const cleanSubtotal = Math.max(0, Math.round(Number(subtotal) || 0))
+    const cleanShipping = Math.max(0, Math.round(Number(shippingFee) || 0))
+    const cleanTotal = totalAmount !== null ? Math.max(0, Math.round(Number(totalAmount) || 0)) : cleanSubtotal + cleanShipping
+
     const order = {
       id: `RS-${Math.floor(100000 + Math.random() * 900000)}`,
       userId: user?.id || 'guest',
@@ -551,59 +1399,215 @@ export const orderService = {
       district,
       address,
       items,
-      subtotal,
+      subtotal: cleanSubtotal,
+      subtotalPaise: rupeesToPaise(cleanSubtotal),
+      originalSubtotal: originalSubtotal ?? cleanSubtotal,
+      discountSavings: Math.max(0, Math.round(Number(discountSavings) || 0)),
+      shippingFee: cleanShipping,
+      shippingFeePaise: rupeesToPaise(cleanShipping),
+      totalAmount: cleanTotal,
+      totalAmountPaise: rupeesToPaise(cleanTotal),
       paymentMode: 'online',
       paymentMethod, // 'UPI' | 'Card' | 'Net Banking'
       paymentDetail: paymentDetail || '',
-      paymentStatus: 'paid',
+      paymentStatus: 'captured',
       transactionId: `TXN${Date.now().toString().slice(-8)}`,
-      status: 'placed', // 'placed' | 'shipped' | 'delivered'
+      refundStatus: 'none',
+      refundAmount: 0,
+      refundId: '',
+      refundNote: '',
+      courier: '',
+      trackingId: '',
+      status: 'placed',
+      v2Status: 'confirmed',
+      stockRestored: false,
       statusHistory: {
         placed: now,
         shipped: null,
         delivered: null,
       },
+      statusLog: [
+        {
+          event: 'confirmed',
+          label: 'Order Confirmed',
+          actor: user?.name || 'Customer Checkout',
+          actorRole: 'customer',
+          timestamp: now,
+          note: `Online payment captured via ${paymentMethod}${paymentDetail ? ` (${paymentDetail})` : ''}.`,
+        },
+      ],
       feedback: null,
       createdAt: now,
     }
 
-    // FIREBASE_CONNECT:
-    // if (db) {
-    //   const ref = await addDoc(collection(db, 'orders'), { ...order, createdAt: serverTimestamp() })
-    //   return { ok: true, order: { ...order, id: ref.id } }
-    // }
-
-    const existing = readJSON(ORDERS_KEY, [])
+    // FIREBASE_CONNECT: Python Cloud Function createOrder + verifyPayment (atomic inventory reservation & totals)
+    const existing = this._ensureSeed()
     writeJSON(ORDERS_KEY, [order, ...existing])
+    inventoryService.decrementForNewOrder(items, district)
     notifyStoreUpdate()
     return { ok: true, order }
   },
 
-  async updateStatus(orderId, nextStatus) {
-    if (!ORDER_STATUSES.includes(nextStatus)) {
+  async updateStatus(orderId, nextStatus, opts = {}) {
+    // Support both legacy 3-step statuses and full V2 statuses
+    const allowed = [...ORDER_STATUSES, ...V2_ORDER_STATUSES]
+    if (!allowed.includes(nextStatus)) {
       return { ok: false, error: 'Invalid order status.' }
     }
     const now = new Date().toISOString()
+    const legacyStatus =
+      nextStatus === 'delivered'
+        ? 'delivered'
+        : nextStatus === 'shipped'
+          ? 'shipped'
+          : 'placed'
+    const v2Status = nextStatus === 'placed' ? 'confirmed' : nextStatus
+    const meta = V2_STATUS_META[v2Status] || { label: nextStatus }
+    const actor = opts.actor || { name: 'Verified Admin', role: 'owner', id: 'admin_ratnasagar', email: 'admin@ratnasagar.in' }
 
-    // FIREBASE_CONNECT:
-    // if (db) {
-    //   await updateDoc(doc(db, 'orders', orderId), {
-    //     status: nextStatus,
-    //     [`statusHistory.${nextStatus}`]: now,
-    //   })
-    // }
+    const all = this._ensureSeed()
+    const target = all.find((o) => o.id === orderId)
+    if (!target) return { ok: false, error: 'Order not found.' }
 
-    const all = readJSON(ORDERS_KEY, [])
+    const noteParts = []
+    if (opts.note?.trim()) noteParts.push(opts.note.trim())
+    if (opts.courier?.trim() || opts.trackingId?.trim()) {
+      noteParts.push(`Courier: ${opts.courier || target.courier || '—'} · Tracking: ${opts.trackingId || target.trackingId || '—'}`)
+    }
+
+    const logEntry = {
+      event: v2Status,
+      label: meta.label,
+      actor: actor.name || 'Verified Admin',
+      actorRole: actor.role || 'owner',
+      timestamp: now,
+      note: noteParts.join(' | '),
+    }
+
     const updated = all.map((o) =>
       o.id === orderId
         ? {
             ...o,
-            status: nextStatus,
-            statusHistory: { ...(o.statusHistory || {}), [nextStatus]: now },
+            status: v2Status === 'cancelled' || v2Status === 'expired' ? o.status : legacyStatus,
+            v2Status,
+            courier: opts.courier !== undefined ? opts.courier.trim() : o.courier || '',
+            trackingId: opts.trackingId !== undefined ? opts.trackingId.trim() : o.trackingId || '',
+            statusHistory: {
+              ...(o.statusHistory || {}),
+              ...(legacyStatus === 'placed' || legacyStatus === 'shipped' || legacyStatus === 'delivered'
+                ? { [legacyStatus]: now }
+                : {}),
+            },
+            statusLog: [...(o.statusLog || []), logEntry],
           }
         : o
     )
     writeJSON(ORDERS_KEY, updated)
+    auditLogService.append({
+      action: 'order_status_updated',
+      target: `orders/${orderId}`,
+      location: target.district,
+      oldValue: { v2Status: target.v2Status || target.status },
+      newValue: { v2Status, courier: opts.courier ?? target.courier, trackingId: opts.trackingId ?? target.trackingId },
+      note: noteParts.join(' | '),
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, order: updated.find((o) => o.id === orderId) }
+  },
+
+  async cancelOrder(orderId, { reason = '', restoreStock = true, actor = null } = {}) {
+    const all = this._ensureSeed()
+    const target = all.find((o) => o.id === orderId)
+    if (!target) return { ok: false, error: 'Order not found.' }
+    if (target.v2Status === 'cancelled') {
+      return { ok: false, error: 'This order is already cancelled.' }
+    }
+    const now = new Date().toISOString()
+    const shouldRestore = Boolean(restoreStock && !target.stockRestored)
+    const logEntry = {
+      event: 'cancelled',
+      label: 'Cancelled by Admin',
+      actor: actor?.name || 'Verified Admin',
+      actorRole: actor?.role || 'owner',
+      timestamp: now,
+      note: `${reason || 'Cancelled by owner'}${shouldRestore ? ' · Stock restored' : ' · Stock not restored'}`,
+    }
+
+    const updated = all.map((o) =>
+      o.id === orderId
+        ? {
+            ...o,
+            v2Status: 'cancelled',
+            cancelledAt: now,
+            cancelReason: reason || 'Cancelled by admin',
+            stockRestored: o.stockRestored || shouldRestore,
+            statusLog: [...(o.statusLog || []), logEntry],
+          }
+        : o
+    )
+    writeJSON(ORDERS_KEY, updated)
+    if (shouldRestore) {
+      inventoryService.restoreFromCancelledOrder(target, actor)
+    }
+    auditLogService.append({
+      action: 'order_cancelled',
+      target: `orders/${orderId}`,
+      location: target.district,
+      oldValue: { v2Status: target.v2Status || target.status },
+      newValue: { v2Status: 'cancelled', stockRestored: shouldRestore },
+      note: reason || 'Admin cancellation',
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, order: updated.find((o) => o.id === orderId) }
+  },
+
+  async recordManualRefund(orderId, { refundId = '', amount = 0, status = 'full', note = '', actor = null } = {}) {
+    const all = this._ensureSeed()
+    const target = all.find((o) => o.id === orderId)
+    if (!target) return { ok: false, error: 'Order not found.' }
+    const gross = Number(target.totalAmount ?? target.subtotal) || 0
+    const cleanAmount = Math.max(0, Math.min(gross, Math.round(Number(amount) || 0)))
+    const refundStatus = status === 'none' || cleanAmount === 0 ? 'none' : cleanAmount >= gross ? 'full' : 'partial'
+    const paymentStatus =
+      refundStatus === 'full' ? 'refunded' : refundStatus === 'partial' ? 'partially_refunded' : 'captured'
+    const now = new Date().toISOString()
+
+    const logEntry = {
+      event: refundStatus === 'full' ? 'refunded' : 'partially_refunded',
+      label: refundStatus === 'full' ? 'Full Refund Recorded' : 'Partial Refund Recorded',
+      actor: actor?.name || 'Verified Admin',
+      actorRole: actor?.role || 'owner',
+      timestamp: now,
+      note: `Manual Razorpay Refund ₹${cleanAmount}${refundId ? ` · Ref: ${refundId}` : ''}${note ? ` · ${note}` : ''}`,
+    }
+
+    const updated = all.map((o) =>
+      o.id === orderId
+        ? {
+            ...o,
+            refundStatus,
+            refundAmount: cleanAmount,
+            refundAmountPaise: rupeesToPaise(cleanAmount),
+            refundId: refundId.trim(),
+            refundNote: note.trim(),
+            refundedAt: now,
+            paymentStatus,
+            statusLog: [...(o.statusLog || []), logEntry],
+          }
+        : o
+    )
+    writeJSON(ORDERS_KEY, updated)
+    auditLogService.append({
+      action: 'manual_refund_recorded',
+      target: `orders/${orderId}`,
+      location: target.district,
+      oldValue: { refundStatus: target.refundStatus || 'none', refundAmount: target.refundAmount || 0 },
+      newValue: { refundStatus, refundAmount: cleanAmount, refundId: refundId.trim() },
+      note: note.trim(),
+      actor,
+    })
     notifyStoreUpdate()
     return { ok: true, order: updated.find((o) => o.id === orderId) }
   },
@@ -614,13 +1618,7 @@ export const orderService = {
       comment: comment.trim(),
       submittedAt: new Date().toISOString(),
     }
-
-    // FIREBASE_CONNECT:
-    // if (db) {
-    //   await updateDoc(doc(db, 'orders', orderId), { feedback: entry })
-    // }
-
-    const all = readJSON(ORDERS_KEY, [])
+    const all = this._ensureSeed()
     const updated = all.map((o) => (o.id === orderId ? { ...o, feedback: entry } : o))
     writeJSON(ORDERS_KEY, updated)
     notifyStoreUpdate()
@@ -633,45 +1631,91 @@ export const pricingService = {
   getConfig() {
     const saved = readJSON(PRICING_KEY, null)
     if (!saved || !saved.varieties) return DEFAULT_PRICING_CONFIG
+    const mergedVarieties = {}
+    PRODUCTS.forEach((p) => {
+      const defV = DEFAULT_PRICING_CONFIG.varieties[p.id] || { inStock: true, Pune: {}, Bangalore: {} }
+      const savV = saved.varieties[p.id] || {}
+      mergedVarieties[p.id] = {
+        ...defV,
+        ...savV,
+        Pune: { ...(defV.Pune || {}), ...(savV.Pune || {}) },
+        Bangalore: { ...(defV.Bangalore || {}), ...(savV.Bangalore || {}) },
+      }
+    })
     return {
       ...DEFAULT_PRICING_CONFIG,
       ...saved,
-      varieties: {
-        alphonso: {
-          ...DEFAULT_PRICING_CONFIG.varieties.alphonso,
-          ...(saved.varieties.alphonso || {}),
-          Pune: { ...DEFAULT_PRICING_CONFIG.varieties.alphonso.Pune, ...(saved.varieties.alphonso?.Pune || {}) },
-          Bangalore: { ...DEFAULT_PRICING_CONFIG.varieties.alphonso.Bangalore, ...(saved.varieties.alphonso?.Bangalore || {}) },
-        },
-        pairi: {
-          ...DEFAULT_PRICING_CONFIG.varieties.pairi,
-          ...(saved.varieties.pairi || {}),
-          Pune: { ...DEFAULT_PRICING_CONFIG.varieties.pairi.Pune, ...(saved.varieties.pairi?.Pune || {}) },
-          Bangalore: { ...DEFAULT_PRICING_CONFIG.varieties.pairi.Bangalore, ...(saved.varieties.pairi?.Bangalore || {}) },
-        },
-        devgad: {
-          ...DEFAULT_PRICING_CONFIG.varieties.devgad,
-          ...(saved.varieties.devgad || {}),
-          Pune: { ...DEFAULT_PRICING_CONFIG.varieties.devgad.Pune, ...(saved.varieties.devgad?.Pune || {}) },
-          Bangalore: { ...DEFAULT_PRICING_CONFIG.varieties.devgad.Bangalore, ...(saved.varieties.devgad?.Bangalore || {}) },
-        },
-      },
+      varieties: mergedVarieties,
     }
   },
 
-  async saveConfig(nextConfig) {
-    // FIREBASE_CONNECT:
-    // if (db) {
-    //   await setDoc(doc(db, 'settings', 'pricing'), { ...nextConfig, updatedAt: serverTimestamp() })
-    // }
+  async saveConfig(nextConfig, actor = null) {
+    const prev = this.getConfig()
     const payload = {
       ...nextConfig,
       discountPercent: Math.max(0, Math.min(50, Math.round(Number(nextConfig.discountPercent) || 0))),
       updatedAt: new Date().toISOString(),
     }
     writeJSON(PRICING_KEY, payload)
+    auditLogService.append({
+      action: 'pricing_updated',
+      target: 'settings/pricing',
+      location: 'all',
+      oldValue: { discountActive: prev.discountActive, discountPercent: prev.discountPercent },
+      newValue: { discountActive: payload.discountActive, discountPercent: payload.discountPercent },
+      actor,
+    })
     notifyStoreUpdate()
     return { ok: true, config: payload }
+  },
+
+  /** Applies validated rows from Bulk Excel Price & Stock Upload */
+  applyBulkUpdates(rows, actor = null) {
+    const config = this.getConfig()
+    const nextConfig = JSON.parse(JSON.stringify(config))
+    let pricesUpdated = 0
+    let stockUpdated = 0
+
+    rows.forEach((row) => {
+      const { location, productId, size, newPrice, newStock, inStock } = row
+      if (newPrice !== null && newPrice !== undefined && newPrice !== '') {
+        if (!nextConfig.varieties[productId]) nextConfig.varieties[productId] = { inStock: true, Pune: {}, Bangalore: {} }
+        if (!nextConfig.varieties[productId][location]) nextConfig.varieties[productId][location] = {}
+        nextConfig.varieties[productId][location][size] = Math.round(Number(newPrice))
+        pricesUpdated += 1
+      }
+      if (inStock !== null && inStock !== undefined) {
+        if (!nextConfig.varieties[productId]) nextConfig.varieties[productId] = { inStock: true, Pune: {}, Bangalore: {} }
+        nextConfig.varieties[productId].inStock = Boolean(inStock)
+      }
+      if (newStock !== null && newStock !== undefined && newStock !== '') {
+        inventoryService.updateItem({
+          locationId: location,
+          productId,
+          size,
+          newTotalStock: Math.floor(Number(newStock)),
+          reason: 'Bulk Excel upload (new total stock)',
+          actor,
+        })
+        stockUpdated += 1
+      }
+    })
+
+    if (pricesUpdated > 0) {
+      nextConfig.updatedAt = new Date().toISOString()
+      writeJSON(PRICING_KEY, nextConfig)
+    }
+
+    auditLogService.append({
+      action: 'bulk_excel_update',
+      target: 'locationCatalog + inventory',
+      location: 'all',
+      newValue: { rowsProcessed: rows.length, pricesUpdated, stockUpdated },
+      note: 'Applied via Bulk Excel Template Upload',
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, pricesUpdated, stockUpdated }
   },
 
   async resetConfig() {
@@ -681,7 +1725,108 @@ export const pricingService = {
   },
 }
 
-// ---------- ENQUIRIES (Contact, Corporate & Other-City Requests) ----------
+// ---------- GLOBAL CATALOGUE (products/{productId} & varieties) ----------
+function buildSeedCatalogue() {
+  return PRODUCTS.map((p, idx) => ({
+    id: p.id,
+    slug: p.slug,
+    number: p.number,
+    name: p.name,
+    origin: p.origin,
+    badge: p.badge,
+    shortNote: p.shortNote,
+    description: p.description,
+    goodOn: p.goodOn,
+    imagePath: `products/${p.id}/${p.id}-hero.png`,
+    imagePreview: '', // Optional local data URL preview until Firebase Storage is connected
+    isActive: true,
+    sortOrder: idx + 1,
+    varieties: MANGO_SIZES.map((sz, vIdx) => ({
+      id: sz.toLowerCase(),
+      label: p.sizes?.[sz]?.label || sz,
+      weight: p.sizes?.[sz]?.weight || '',
+      packNote: p.sizes?.[sz]?.packNote || '',
+      isActive: true,
+      sortOrder: vIdx + 1,
+    })),
+    updatedAt: null,
+  }))
+}
+
+export const catalogueService = {
+  getAll() {
+    const saved = readJSON(CATALOGUE_KEY, null)
+    if (!Array.isArray(saved) || saved.length === 0) {
+      const seed = buildSeedCatalogue()
+      writeJSON(CATALOGUE_KEY, seed)
+      return seed
+    }
+    return [...saved].sort((a, b) => (a.sortOrder || 99) - (b.sortOrder || 99))
+  },
+
+  saveProduct(productData, actor = null) {
+    const list = this.getAll()
+    const cleanName = (productData.name || '').trim()
+    if (!cleanName) return { ok: false, error: 'Product name is required.' }
+    const cleanSlug = (productData.slug || cleanName).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    const prev = list.find((p) => p.id === productData.id) || null
+    const nextItem = {
+      id: productData.id || cleanSlug,
+      slug: cleanSlug,
+      number: productData.number || prev?.number || `No. ${String(list.length + 1).padStart(2, '0')}`,
+      name: cleanName,
+      origin: (productData.origin || '').trim(),
+      badge: (productData.badge || '').trim(),
+      shortNote: (productData.shortNote || '').trim(),
+      description: (productData.description || '').trim(),
+      goodOn: (productData.goodOn || '').trim(),
+      imagePath: (productData.imagePath || `products/${productData.id || cleanSlug}/main.png`).trim(),
+      imagePreview: productData.imagePreview ?? prev?.imagePreview ?? '',
+      isActive: productData.isActive !== false,
+      sortOrder: Math.max(1, Math.floor(Number(productData.sortOrder) || (prev ? prev.sortOrder : list.length + 1))),
+      varieties: Array.isArray(productData.varieties)
+        ? [...productData.varieties].sort((a, b) => (a.sortOrder || 99) - (b.sortOrder || 99))
+        : prev?.varieties || [],
+      updatedAt: new Date().toISOString(),
+    }
+
+    // FIREBASE_CONNECT:
+    // Low-risk direct Firestore write under verified-admin Security Rules:
+    //   setDoc(doc(db, 'products', nextItem.id), { ...copyFields, updatedAt: serverTimestamp() }, { merge: true })
+    // Upload image via Firebase Storage:
+    //   uploadBytes(ref(storage, nextItem.imagePath), file)
+    const nextList = prev
+      ? list.map((p) => (p.id === nextItem.id ? nextItem : p))
+      : [...list, nextItem]
+    writeJSON(CATALOGUE_KEY, nextList)
+    auditLogService.append({
+      action: prev ? 'catalogue_product_updated' : 'catalogue_product_created',
+      target: `products/${nextItem.id}`,
+      location: 'all',
+      oldValue: prev ? { name: prev.name, isActive: prev.isActive, sortOrder: prev.sortOrder } : null,
+      newValue: { name: nextItem.name, isActive: nextItem.isActive, sortOrder: nextItem.sortOrder, imagePath: nextItem.imagePath },
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, product: nextItem, list: this.getAll() }
+  },
+
+  resetDefaults(actor = null) {
+    const seed = buildSeedCatalogue()
+    writeJSON(CATALOGUE_KEY, seed)
+    auditLogService.append({
+      action: 'catalogue_reset_defaults',
+      target: 'products/*',
+      location: 'all',
+      note: 'Reset global catalogue copy & varieties to defaults',
+      actor,
+    })
+    notifyStoreUpdate()
+    return { ok: true, list: seed }
+  },
+}
+
+// ---------- ENQUIRIES ----------
 export const enquiryService = {
   _ensureSeed() {
     const existing = readJSON(ENQUIRIES_KEY, null)
@@ -706,12 +1851,10 @@ export const enquiryService = {
       phone: (phone || '').trim(),
       city: (city || '').trim(),
       message: (message || '').trim(),
-      status: 'new', // 'new' | 'contacted' | 'resolved'
+      status: 'new',
       note: '',
       createdAt: new Date().toISOString(),
     }
-    // FIREBASE_CONNECT:
-    // if (db) await addDoc(collection(db, 'enquiries'), { ...entry, createdAt: serverTimestamp() })
     const current = this._ensureSeed()
     writeJSON(ENQUIRIES_KEY, [entry, ...current])
     notifyStoreUpdate()
@@ -734,7 +1877,7 @@ export const enquiryService = {
   },
 }
 
-// ---------- ADMIN AUTH (Separate from customer login session) ----------
+// ---------- ADMIN AUTH ----------
 export const adminAuthService = {
   getSession() {
     return readJSON(ADMIN_SESSION_KEY, null)
@@ -742,7 +1885,6 @@ export const adminAuthService = {
 
   async login({ email, password }) {
     const cleanEmail = (email || '').trim().toLowerCase()
-    // FIREBASE_CONNECT: Check custom claim `admin: true` or `admins/{uid}` doc in Firestore.
     if (cleanEmail === 'admin@ratnasagar.in' && password === 'admin123') {
       const admin = {
         id: 'admin_ratnasagar',

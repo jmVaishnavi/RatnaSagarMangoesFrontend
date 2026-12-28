@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import {
   enquiryService,
+  inventoryService,
   orderService,
   ORDER_STATUSES,
   STORE_UPDATE_EVENT,
@@ -60,10 +61,12 @@ export default function OverviewPage() {
   const { discountActive, discountPercent, discountLabel } = usePricing()
   const [orders, setOrders] = useState([])
   const [enquiries, setEnquiries] = useState([])
+  const [lowStockCount, setLowStockCount] = useState(0)
 
   const loadData = useCallback(() => {
     setOrders(orderService.getAllOrders())
     setEnquiries(enquiryService.getAll())
+    setLowStockCount(inventoryService.getAllList('all').filter((i) => i.isLowStock || i.isOutOfStock).length)
   }, [])
 
   useEffect(() => {
@@ -177,15 +180,12 @@ export default function OverviewPage() {
           to="/admin/analytics"
         />
         <MetricCard
-          title="Total Boxes"
-          value={orders.reduce(
-            (sum, o) => sum + (o.items || []).reduce((s, i) => s + (i.quantity || 1), 0),
-            0
-          )}
-          subtitle="Dozens ordered online"
+          title="Low / Out Stock"
+          value={lowStockCount}
+          subtitle="SKUs needing restock"
           icon={Package}
-          accent="bg-[#E1EAE0] text-[#234B26]"
-          to="/admin/analytics"
+          accent={lowStockCount > 0 ? 'bg-[#F4D8CC] text-[#9E2711]' : 'bg-[#E1EAE0] text-[#234B26]'}
+          to="/admin/inventory"
         />
       </div>
 
@@ -233,7 +233,7 @@ export default function OverviewPage() {
                   </td>
                   <td className="px-4 py-4 text-[#6B3E26]">{order.district}</td>
                   <td className="px-4 py-4 text-[#66584D]">
-                    {(order.items || []).map((i) => `${i.name} (${i.size}) ×${i.quantity}`).join(', ')}
+                    {(order.items || []).map((i) => `${i.name}${i.size ? ` (${i.size})` : i.subtitle ? ` (${i.subtitle})` : ''} ×${i.quantity}`).join(', ')}
                   </td>
                   <td className="px-4 py-4 font-semibold tabular-nums text-[#2C1A10]">
                     {formatINR(order.subtotal)}

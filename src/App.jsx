@@ -27,6 +27,11 @@ const AdminOrdersPage = lazy(() => import('./admin/OrdersPage'))
 const AdminPricingPage = lazy(() => import('./admin/PricingPage'))
 const AdminEnquiriesPage = lazy(() => import('./admin/EnquiriesPage'))
 const AdminExportsPage = lazy(() => import('./admin/ExportsPage'))
+const AdminInventoryPage = lazy(() => import('./admin/InventoryPage'))
+const AdminCataloguePage = lazy(() => import('./admin/CataloguePage'))
+const AdminLocationsPage = lazy(() => import('./admin/LocationsPage'))
+const AdminBulkUpdatePage = lazy(() => import('./admin/BulkUpdatePage'))
+const AdminSettingsAuditPage = lazy(() => import('./admin/SettingsAuditPage'))
 
 function AdminLoadingFallback() {
   return (
@@ -55,9 +60,14 @@ export default function App() {
               <Route index element={<AdminOverviewPage />} />
               <Route path="analytics" element={<AdminAnalyticsPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="inventory" element={<AdminInventoryPage />} />
+              <Route path="catalogue" element={<AdminCataloguePage />} />
               <Route path="pricing" element={<AdminPricingPage />} />
+              <Route path="bulk-update" element={<AdminBulkUpdatePage />} />
+              <Route path="locations" element={<AdminLocationsPage />} />
               <Route path="enquiries" element={<AdminEnquiriesPage />} />
               <Route path="exports" element={<AdminExportsPage />} />
+              <Route path="settings" element={<AdminSettingsAuditPage />} />
             </Route>
             <Route path="*" element={<AdminLoginPage />} />
           </Routes>

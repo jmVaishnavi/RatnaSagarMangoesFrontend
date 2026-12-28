@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
+  CheckCircle2,
   Eye,
   EyeOff,
   Lock,
@@ -9,18 +10,32 @@ import {
   MapPin,
   MessageCircle,
   Package,
+  Pencil,
+  Plus,
   Shield,
   Trash2,
   User,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useLocationContext } from '../context/LocationContext'
-import { orderService } from '../services/firebaseService'
+import { addressesService, orderService, STORE_UPDATE_EVENT } from '../services/firebaseService'
 import { buildCorporateWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig'
+
+const EMPTY_ADDR = {
+  id: null,
+  label: 'Home',
+  fullName: '',
+  phone: '',
+  street: '',
+  landmark: '',
+  city: 'Pune',
+  pincode: '',
+  isDefault: false,
+}
 
 export default function Profile() {
   const { user, isAuthenticated, logout, updateProfile, changePassword, deleteAccount } = useAuth()
-  const { district, setDistrict } = useLocationContext()
+  const { district, setDistrict, supportedDistricts, checkPincode } = useLocationContext()
   const navigate = useNavigate()
 
   const [activeTab, setActiveTab] = useState('details')
@@ -35,6 +50,12 @@ export default function Profile() {
   const [pincode, setPincode] = useState(user?.pincode || '')
   const [profileMsg, setProfileMsg] = useState({ type: '', text: '' })
   const [savingProfile, setSavingProfile] = useState(false)
+
+  // Saved addresses book state (users/{uid}/addresses)
+  const [addresses, setAddresses] = useState([])
+  const [addrForm, setAddrForm] = useState(EMPTY_ADDR)
+  const [showAddrForm, setShowAddrForm] = useState(false)
+  const [addrMsg, setAddrMsg] = useState({ type: '', text: '' })
 
   // Password state
   const [currentPassword, setCurrentPassword] = useState('')
@@ -54,14 +75,20 @@ export default function Profile() {
         replace: true,
         state: {
           from: '/profile',
-          reason: 'Please log in to manage your profile and password.',
+          reason: 'Please log in to manage your profile and saved addresses.',
         },
       })
       return
     }
-    const list = orderService.getOrders(user?.id || null)
-    setOrdersCount(list.length)
-    setDeliveredCount(list.filter((o) => o.status === 'delivered').length)
+    const refresh = () => {
+      const list = orderService.getOrders(user?.id || null)
+      setOrdersCount(list.length)
+      setDeliveredCount(list.filter((o) => o.status === 'delivered').length)
+      setAddresses(addressesService.getAll(user?.id))
+    }
+    refresh()
+    window.addEventListener(STORE_UPDATE_EVENT, refresh)
+    return () => window.removeEventListener(STORE_UPDATE_EVENT, refresh)
   }, [isAuthenticated, user?.id, navigate])
 
   useEffect(() => {
@@ -91,22 +118,53 @@ export default function Profile() {
       return
     }
     setSavingProfile(true)
-    const res = await updateProfile({
-      name,
-      phone,
-      defaultCity,
-      defaultAddress,
-      pincode,
-    })
+    const res = await updateProfile({ name, phone, defaultCity, defaultAddress, pincode })
     setSavingProfile(false)
     if (!res.ok) {
       setProfileMsg({ type: 'error', text: res.error })
       return
     }
-    if (defaultCity && ['Pune', 'Bangalore', 'Other'].includes(defaultCity)) {
+    if (defaultCity && [...supportedDistricts, 'Other'].includes(defaultCity)) {
       setDistrict(defaultCity)
     }
     setProfileMsg({ type: 'success', text: 'Profile details saved successfully.' })
+  }
+
+  const handleSaveAddress = (e) => {
+    e.preventDefault()
+    setAddrMsg({ type: '', text: '' })
+    if (!addrForm.fullName.trim()) {
+      setAddrMsg({ type: 'error', text: 'Recipient full name is required.' })
+      return
+    }
+    if (!/^[6-9]\d{9}$/.test(addrForm.phone.replace(/\D/g, '').slice(-10))) {
+      setAddrMsg({ type: 'error', text: 'Enter a valid 10-digit mobile number.' })
+      return
+    }
+    if (addrForm.street.trim().length < 6) {
+      setAddrMsg({ type: 'error', text: 'Enter a complete street address.' })
+      return
+    }
+    if (!/^\d{6}$/.test(addrForm.pincode.trim())) {
+      setAddrMsg({ type: 'error', text: 'Enter a valid 6-digit pincode.' })
+      return
+    }
+    const pinCheck = checkPincode(addrForm.pincode.trim())
+    const res = addressesService.save(user.id, {
+      ...addrForm,
+      city: pinCheck.serviceable && pinCheck.locationId ? pinCheck.locationId : addrForm.city,
+    })
+    if (res.ok) {
+      setAddresses(res.list)
+      setShowAddrForm(false)
+      setAddrForm(EMPTY_ADDR)
+      setAddrMsg({
+        type: 'success',
+        text: pinCheck.serviceable
+          ? 'Address saved to your account!'
+          : 'Address saved (note: pincode is outside direct checkout zones).',
+      })
+    }
   }
 
   const handleSavePassword = async (e) => {
@@ -129,18 +187,9 @@ export default function Profile() {
     setPwdMsg({ type: 'success', text: 'Password updated successfully.' })
   }
 
-  const handleLogout = async () => {
-    await logout()
-    navigate('/')
-  }
-
-  const handleDeleteAccount = async () => {
-    await deleteAccount()
-    navigate('/')
-  }
-
   const tabs = [
     { id: 'details', label: 'Profile details', icon: User },
+    { id: 'addresses', label: `Saved addresses (${addresses.length})`, icon: MapPin },
     { id: 'password', label: 'Change password', icon: Lock },
     { id: 'security', label: 'Account & settings', icon: Shield },
   ]
@@ -153,7 +202,7 @@ export default function Profile() {
             <p className="type-eyebrow mb-2">Your account</p>
             <h1 className="type-h2 text-[#2C1A10]">My profile.</h1>
             <p className="mt-3 text-[17px] text-[#66584D]">
-              Manage your personal details, default delivery address, password, and account preferences.
+              Manage personal details, multiple saved addresses, password, and account preferences.
             </p>
           </div>
           <Link to="/orders" className="btn-crate-outline h-[48px] px-6 text-[15px]">
@@ -168,7 +217,7 @@ export default function Profile() {
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           className="overflow-hidden rounded-[28px] border border-[#D6CEBF] bg-[#F6F3EC] shadow-[0_18px_46px_rgba(44,26,16,0.07)]"
         >
-          {/* Top Profile Identity Banner */}
+          {/* Identity Banner */}
           <div className="flex flex-col justify-between gap-5 bg-[#2C1A10] p-6 text-[#F6F3EC] sm:flex-row sm:items-center sm:p-8">
             <div className="flex items-center gap-4">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-[#E8AB37] bg-[#3C2416] font-editorial-semi text-[26px] text-[#E8AB37]">
@@ -195,7 +244,7 @@ export default function Profile() {
             </div>
           </div>
 
-          {/* Clean Tab Bar */}
+          {/* Tab Bar */}
           <div
             role="tablist"
             aria-label="Profile settings sections"
@@ -214,6 +263,7 @@ export default function Profile() {
                     setActiveTab(tab.id)
                     setProfileMsg({ type: '', text: '' })
                     setPwdMsg({ type: '', text: '' })
+                    setAddrMsg({ type: '', text: '' })
                     setConfirmDelete(false)
                   }}
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-[14px] font-semibold transition-all duration-200 ${
@@ -290,8 +340,11 @@ export default function Profile() {
                         onChange={(e) => setDefaultCity(e.target.value)}
                         className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
                       >
-                        <option value="Pune">Pune (Direct online ordering)</option>
-                        <option value="Bangalore">Bangalore (Direct online ordering)</option>
+                        {supportedDistricts.map((city) => (
+                          <option key={city} value={city}>
+                            {city} (Direct online ordering)
+                          </option>
+                        ))}
                         <option value="Other">Other city (WhatsApp orders)</option>
                       </select>
                     </div>
@@ -300,7 +353,7 @@ export default function Profile() {
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
                     <div className="sm:col-span-2">
                       <label htmlFor="prof-addr" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
-                        Default delivery address
+                        Primary delivery address
                       </label>
                       <input
                         id="prof-addr"
@@ -351,10 +404,240 @@ export default function Profile() {
                     </motion.button>
                     <span className="inline-flex items-center gap-1.5 text-[13px] text-[#66584D]">
                       <MapPin size={14} className="text-[#234B26]" />
-                      Syncs with Firebase Firestore once connected
+                      Syncs with Firestore <span className="font-mono text-[12px]">users/{'{uid}'}</span> once connected
                     </span>
                   </div>
                 </motion.form>
+              )}
+
+              {activeTab === 'addresses' && (
+                <motion.div
+                  key="addresses"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22 }}
+                  className="space-y-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-[18px] font-semibold text-[#2C1A10]">Saved delivery addresses</h3>
+                      <p className="text-[14px] text-[#66584D]">
+                        Add home, office or family addresses for one-tap fill during checkout.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddrForm({
+                          ...EMPTY_ADDR,
+                          fullName: user?.name || '',
+                          phone: user?.phone || '',
+                          city: supportedDistricts[0] || 'Pune',
+                        })
+                        setShowAddrForm(true)
+                        setAddrMsg({ type: '', text: '' })
+                      }}
+                      className="btn-gold h-[42px] cursor-pointer px-5 text-[14px]"
+                    >
+                      <Plus size={15} />
+                      <span>Add address</span>
+                    </button>
+                  </div>
+
+                  {addrMsg.text && (
+                    <p
+                      role="status"
+                      className={`rounded-[14px] px-4 py-3 text-[14px] font-medium ${
+                        addrMsg.type === 'success'
+                          ? 'bg-[#E1EAE0] text-[#234B26]'
+                          : 'bg-[#F4D8CC] text-[#9E2711]'
+                      }`}
+                    >
+                      {addrMsg.text}
+                    </p>
+                  )}
+
+                  {showAddrForm && (
+                    <form
+                      onSubmit={handleSaveAddress}
+                      className="rounded-[22px] border border-[#C97A16]/40 bg-[#EBE7DC] p-5 space-y-4"
+                    >
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-[13px] font-semibold">Label</label>
+                          <input
+                            type="text"
+                            value={addrForm.label}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, label: e.target.value }))}
+                            placeholder="Home / Office / Parents"
+                            className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-semibold">Full name *</label>
+                          <input
+                            type="text"
+                            value={addrForm.fullName}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, fullName: e.target.value }))}
+                            className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-semibold">Mobile *</label>
+                          <input
+                            type="tel"
+                            value={addrForm.phone}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, phone: e.target.value }))}
+                            placeholder="98XXXXXXXX"
+                            className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-[13px] font-semibold">Street / Flat address *</label>
+                          <input
+                            type="text"
+                            value={addrForm.street}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, street: e.target.value }))}
+                            className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-semibold">Landmark</label>
+                          <input
+                            type="text"
+                            value={addrForm.landmark}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, landmark: e.target.value }))}
+                            className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end">
+                        <div>
+                          <label className="mb-1 block text-[13px] font-semibold">City</label>
+                          <select
+                            value={addrForm.city}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, city: e.target.value }))}
+                            className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
+                          >
+                            {supportedDistricts.map((city) => (
+                              <option key={city} value={city}>{city}</option>
+                            ))}
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[13px] font-semibold">Pincode *</label>
+                          <input
+                            type="text"
+                            maxLength={6}
+                            value={addrForm.pincode}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                            placeholder="411004"
+                            className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
+                          />
+                        </div>
+                        <label className="inline-flex cursor-pointer items-center gap-2 pb-2 text-[13.5px] font-medium text-[#2C1A10]">
+                          <input
+                            type="checkbox"
+                            checked={addrForm.isDefault}
+                            onChange={(e) => setAddrForm((p) => ({ ...p, isDefault: e.target.checked }))}
+                            className="h-4 w-4 accent-[#2C1A10]"
+                          />
+                          <span>Set as default</span>
+                        </label>
+                      </div>
+                      <div className="flex gap-2.5">
+                        <button type="submit" className="btn-gold h-[42px] cursor-pointer px-5 text-[14px]">
+                          Save address
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddrForm(false)}
+                          className="btn-crate-outline h-[42px] cursor-pointer px-5 text-[14px]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {addresses.length === 0 ? (
+                    <div className="rounded-[20px] border border-dashed border-[#B89572] bg-white/60 p-8 text-center">
+                      <MapPin size={26} className="mx-auto text-[#6B3E26]" />
+                      <p className="mt-2 text-[15px] font-semibold text-[#2C1A10]">No saved addresses yet</p>
+                      <p className="mt-1 text-[13.5px] text-[#66584D]">
+                        Save an address once for quicker checkout across Pune &amp; Bangalore.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {addresses.map((addr) => (
+                        <article
+                          key={addr.id}
+                          className={`rounded-[20px] border p-5 ${
+                            addr.isDefault
+                              ? 'border-[#2C1A10] bg-[#EBE7DC]/75'
+                              : 'border-[#D6CEBF] bg-white'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[16px] font-bold text-[#2C1A10]">{addr.label}</span>
+                              {addr.isDefault && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-[#234B26] px-2.5 py-0.5 text-[11px] font-semibold text-[#E1EAE0]">
+                                  <CheckCircle2 size={11} /> Default
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAddrForm(addr)
+                                  setShowAddrForm(true)
+                                }}
+                                aria-label={`Edit ${addr.label}`}
+                                className="cursor-pointer rounded-full p-1.5 text-[#6B3E26] hover:bg-[#EBE7DC]"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = addressesService.remove(user.id, addr.id)
+                                  if (res.ok) setAddresses(res.list)
+                                }}
+                                aria-label={`Delete ${addr.label}`}
+                                className="cursor-pointer rounded-full p-1.5 text-[#9E2711] hover:bg-[#F4D8CC]"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                          <p className="mt-2 text-[14px] font-medium text-[#2C1A10]">{addr.fullName} · {addr.phone}</p>
+                          <p className="mt-1 text-[13.5px] leading-snug text-[#66584D]">
+                            {addr.street}{addr.landmark ? `, ${addr.landmark}` : ''}, {addr.city} – {addr.pincode}
+                          </p>
+                          {!addr.isDefault && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const res = addressesService.setDefault(user.id, addr.id)
+                                if (res.ok) setAddresses(res.list)
+                              }}
+                              className="mt-3 cursor-pointer text-[12.5px] font-semibold text-[#6B3E26] underline hover:text-[#2C1A10]"
+                            >
+                              Make default address
+                            </button>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
               )}
 
               {activeTab === 'password' && (
@@ -493,7 +776,10 @@ export default function Profile() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleLogout}
+                      onClick={async () => {
+                        await logout()
+                        navigate('/')
+                      }}
                       className="btn-crate-outline h-[44px] shrink-0 cursor-pointer px-5 text-[14px]"
                     >
                       <LogOut size={16} />
@@ -504,9 +790,7 @@ export default function Profile() {
                   <div className="rounded-[20px] border border-[#C97A16]/35 bg-[#F4D8CC]/35 p-5">
                     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                       <div>
-                        <h3 className="text-[16px] font-semibold text-[#9E2711]">
-                          Delete account
-                        </h3>
+                        <h3 className="text-[16px] font-semibold text-[#9E2711]">Delete account</h3>
                         <p className="mt-1 text-[14px] text-[#6B3E26]">
                           Removes your local demo login profile from this browser.
                         </p>
@@ -531,7 +815,10 @@ export default function Profile() {
                           </button>
                           <button
                             type="button"
-                            onClick={handleDeleteAccount}
+                            onClick={async () => {
+                              await deleteAccount()
+                              navigate('/')
+                            }}
                             className="cursor-pointer rounded-full bg-[#9E2711] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#7D1E0C]"
                           >
                             Confirm delete

@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  ArrowRight,
+  AlertCircle,
   Check,
   CheckCircle2,
+  MessageCircle,
   Package,
   Star,
   Truck,
   User,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { ORDER_STATUSES, orderService } from '../services/firebaseService'
+import { orderService, STORE_UPDATE_EVENT, V2_STATUS_META } from '../services/firebaseService'
+import { buildWhatsAppUrl } from '../config/siteConfig'
 import { formatINR } from '../data/products'
 
 const STEPS = [
@@ -82,7 +84,6 @@ function FeedbackCard({ order, onSubmitted }) {
         Your order has been delivered — share a quick review on sweetness, aroma and packaging.
       </p>
 
-      {/* Interactive 5-Star Rating */}
       <div className="mt-4 flex items-center gap-1.5">
         {[1, 2, 3, 4, 5].map((n) => {
           const filled = n <= (hoverRating || rating)
@@ -98,18 +99,12 @@ function FeedbackCard({ order, onSubmitted }) {
             >
               <Star
                 size={28}
-                className={
-                  filled
-                    ? 'fill-[#E8AB37] text-[#C97A16]'
-                    : 'text-[#B89572]'
-                }
+                className={filled ? 'fill-[#E8AB37] text-[#C97A16]' : 'text-[#B89572]'}
               />
             </button>
           )
         })}
-        <span className="ml-2 text-[14px] font-semibold text-[#6B3E26]">
-          {rating} / 5
-        </span>
+        <span className="ml-2 text-[14px] font-semibold text-[#6B3E26]">{rating} / 5</span>
       </div>
 
       <textarea
@@ -152,18 +147,11 @@ export default function Orders() {
       })
       return
     }
-    setOrders(orderService.getOrders(user?.id || null))
+    const refresh = () => setOrders(orderService.getOrders(user?.id || null))
+    refresh()
+    window.addEventListener(STORE_UPDATE_EVENT, refresh)
+    return () => window.removeEventListener(STORE_UPDATE_EVENT, refresh)
   }, [isAuthenticated, user?.id, navigate])
-
-  const advanceStatus = async (order) => {
-    const idx = ORDER_STATUSES.indexOf(order.status)
-    if (idx < 0 || idx >= ORDER_STATUSES.length - 1) return
-    const next = ORDER_STATUSES[idx + 1]
-    const res = await orderService.updateStatus(order.id, next)
-    if (res.ok) {
-      setOrders((prev) => prev.map((o) => (o.id === order.id ? res.order : o)))
-    }
-  }
 
   const handleFeedbackSaved = (updatedOrder) => {
     setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)))
@@ -177,7 +165,7 @@ export default function Orders() {
             <p className="type-eyebrow mb-2">Order tracking</p>
             <h1 className="type-h2 text-[#2C1A10]">My orders.</h1>
             <p className="mt-3 text-[17px] text-[#66584D]">
-              Track every RatnaSagar Mangoes crate from order placed through delivery and leave feedback.
+              Track every RatnaSagar crate from confirmation through delivery and leave post-delivery feedback.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -191,7 +179,6 @@ export default function Orders() {
           </div>
         </div>
 
-        {/* Success banner right after online checkout */}
         {newOrderId && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
@@ -219,9 +206,13 @@ export default function Orders() {
         ) : (
           <div className="space-y-6">
             {orders.map((order) => {
-              const currentStepIdx = Math.max(0, ORDER_STATUSES.indexOf(order.status))
-              const progressPct = (currentStepIdx / (STEPS.length - 1)) * 100
-              const isDelivered = order.status === 'delivered'
+              const v2 = order.v2Status || order.status || 'placed'
+              const meta = V2_STATUS_META[v2] || V2_STATUS_META.placed
+              const isCancelled = v2 === 'cancelled' || v2 === 'expired'
+              const currentStepIdx = isCancelled ? -1 : Math.max(0, meta.customerStep)
+              const progressPct = isCancelled ? 0 : (currentStepIdx / (STEPS.length - 1)) * 100
+              const isDelivered = v2 === 'delivered' || order.status === 'delivered'
+              const grandTotal = order.totalAmount ?? (Number(order.subtotal) || 0) + (Number(order.shippingFee) || 0)
 
               return (
                 <motion.article
@@ -237,21 +228,26 @@ export default function Orders() {
                         <span className="font-editorial-semi text-[26px] leading-none text-[#2C1A10]">
                           {order.id}
                         </span>
-                        <span className="rounded-full bg-[#E1EAE0] px-3 py-1 text-[12px] font-semibold text-[#234B26]">
-                          Paid Online · {order.paymentMethod}
+                        <span className={`rounded-full border px-3 py-1 text-[12px] font-semibold ${meta.badgeClass}`}>
+                          {v2 === 'processing' ? 'Packing in Progress' : meta.customerLabel}
                         </span>
+                        {order.refundStatus && order.refundStatus !== 'none' && (
+                          <span className="rounded-full bg-[#FEF3D6] px-3 py-1 text-[12px] font-semibold text-[#8C5208]">
+                            {order.refundStatus === 'full' ? 'Refunded' : 'Partially Refunded'}: {formatINR(order.refundAmount || 0)}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-2 text-[14px] text-[#66584D]">
                         {new Date(order.createdAt).toLocaleString('en-IN', {
                           dateStyle: 'medium',
                           timeStyle: 'short',
                         })}{' '}
-                        · {order.district} · Ref: {order.transactionId}
+                        · {order.district} · Paid via {order.paymentMethod} · Ref: {order.transactionId}
                       </p>
                     </div>
                     <div className="text-left sm:text-right">
                       <p className="font-editorial-semi text-[28px] leading-none text-[#2C1A10] tabular-nums">
-                        {formatINR(order.subtotal)}
+                        {formatINR(grandTotal)}
                       </p>
                       <p className="mt-1 text-[13px] text-[#6B3E26]">
                         {order.paymentDetail}
@@ -259,79 +255,83 @@ export default function Orders() {
                     </div>
                   </div>
 
-                  {/* Exact 3-Step Order Tracking Timeline */}
-                  <div className="relative py-8">
-                    {/* Track line behind steps */}
-                    <div className="absolute top-[52px] right-[12%] left-[12%] h-[4px] rounded-full bg-[#D6CEBF]">
-                      <motion.div
-                        initial={false}
-                        animate={{ width: `${progressPct}%` }}
-                        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                        className="h-full rounded-full bg-[#E8AB37]"
-                      />
+                  {/* Cancelled / Expired Notice OR 3-Step Tracking Timeline */}
+                  {isCancelled ? (
+                    <div className="my-6 flex items-start gap-3 rounded-[18px] border border-[#9E2711]/30 bg-[#F4D8CC]/55 p-4 text-[#7D1E0C]">
+                      <AlertCircle size={20} className="mt-0.5 shrink-0" />
+                      <div>
+                        <p className="font-semibold">
+                          Order {v2 === 'cancelled' ? 'cancelled by RatnaSagar team' : 'reservation expired'}
+                        </p>
+                        {order.cancelReason && (
+                          <p className="mt-1 text-[14px] text-[#6B3E26]">Reason: {order.cancelReason}</p>
+                        )}
+                      </div>
                     </div>
+                  ) : (
+                    <div className="relative py-8">
+                      <div className="absolute top-[52px] right-[12%] left-[12%] h-[4px] rounded-full bg-[#D6CEBF]">
+                        <motion.div
+                          initial={false}
+                          animate={{ width: `${progressPct}%` }}
+                          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                          className="h-full rounded-full bg-[#E8AB37]"
+                        />
+                      </div>
 
-                    <div className="relative grid grid-cols-3 gap-2">
-                      {STEPS.map((step, idx) => {
-                        const Icon = step.icon
-                        const completed = idx <= currentStepIdx
-                        const isCurrent = idx === currentStepIdx
-                        return (
-                          <div key={step.id} className="flex flex-col items-center text-center">
-                            <div
-                              className={`flex h-12 w-12 items-center justify-center rounded-full border-2 transition-colors ${
-                                completed
-                                  ? 'border-[#E8AB37] bg-[#2C1A10] text-[#E8AB37]'
-                                  : 'border-[#D6CEBF] bg-[#EBE7DC] text-[#66584D]'
-                              } ${isCurrent ? 'ring-4 ring-[#E8AB37]/30' : ''}`}
-                            >
-                              {completed && idx < currentStepIdx ? (
-                                <Check size={20} strokeWidth={2.75} />
-                              ) : (
-                                <Icon size={20} />
+                      <div className="relative grid grid-cols-3 gap-2">
+                        {STEPS.map((step, idx) => {
+                          const Icon = step.icon
+                          const completed = idx <= currentStepIdx
+                          const isCurrent = idx === currentStepIdx
+                          return (
+                            <div key={step.id} className="flex flex-col items-center text-center">
+                              <div
+                                className={`flex h-12 w-12 items-center justify-center rounded-full border-2 transition-colors ${
+                                  completed
+                                    ? 'border-[#E8AB37] bg-[#2C1A10] text-[#E8AB37]'
+                                    : 'border-[#D6CEBF] bg-[#EBE7DC] text-[#66584D]'
+                                } ${isCurrent ? 'ring-4 ring-[#E8AB37]/30' : ''}`}
+                              >
+                                {completed && idx < currentStepIdx ? (
+                                  <Check size={20} strokeWidth={2.75} />
+                                ) : (
+                                  <Icon size={20} />
+                                )}
+                              </div>
+                              <span
+                                className={`mt-3 text-[14px] font-semibold sm:text-[15px] ${
+                                  completed ? 'text-[#2C1A10]' : 'text-[#66584D]'
+                                }`}
+                              >
+                                {idx + 1}. {step.label}
+                              </span>
+                              {order.statusHistory?.[step.id] && (
+                                <span className="mt-0.5 text-[12px] text-[#6B3E26]">
+                                  {new Date(order.statusHistory[step.id]).toLocaleDateString('en-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                  })}
+                                </span>
                               )}
                             </div>
-                            <span
-                              className={`mt-3 text-[14px] font-semibold sm:text-[15px] ${
-                                completed ? 'text-[#2C1A10]' : 'text-[#66584D]'
-                              }`}
-                            >
-                              {idx + 1}. {step.label}
-                            </span>
-                            {order.statusHistory?.[step.id] && (
-                              <span className="mt-0.5 text-[12px] text-[#6B3E26]">
-                                {new Date(order.statusHistory[step.id]).toLocaleDateString('en-IN', {
-                                  day: 'numeric',
-                                  month: 'short',
-                                })}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
-
-                    {/* Subtle demo status toggle so user can test Placed -> Shipped -> Delivered */}
-                    {!isDelivered && (
-                      <div className="mt-6 flex justify-center">
-                        <button
-                          type="button"
-                          onClick={() => advanceStatus(order)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#B89572] bg-[#EBE7DC] px-4 py-1.5 text-[13px] font-semibold text-[#6B3E26] transition-colors hover:border-[#2C1A10] hover:text-[#2C1A10]"
-                        >
-                          <span>
-                            Demo: Mark as{' '}
-                            {ORDER_STATUSES[currentStepIdx + 1] === 'shipped'
-                              ? 'Order Shipped'
-                              : 'Order Delivered'}
-                          </span>
-                          <ArrowRight size={14} />
-                        </button>
+                          )
+                        })}
                       </div>
-                    )}
-                  </div>
 
-                  {/* Items list */}
+                      {/* Courier & Tracking Info when dispatched */}
+                      {(order.courier || order.trackingId) && (
+                        <div className="mt-6 flex flex-wrap items-center justify-center gap-2 rounded-[14px] border border-[#E8AB37]/40 bg-[#FEF3D6]/70 px-4 py-2.5 text-[13.5px] font-medium text-[#2C1A10]">
+                          <Truck size={15} className="text-[#C97A16]" />
+                          {order.courier && <span>Courier: <strong>{order.courier}</strong></span>}
+                          {order.courier && order.trackingId && <span>·</span>}
+                          {order.trackingId && <span>Tracking ID: <strong>{order.trackingId}</strong></span>}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Items & Price Snapshot */}
                   <div className="rounded-[18px] border border-[#D6CEBF] bg-[#EBE7DC]/60 p-4">
                     <ul className="space-y-2 text-[15px]">
                       {order.items.map((item) => (
@@ -345,6 +345,26 @@ export default function Orders() {
                         </li>
                       ))}
                     </ul>
+
+                    <div className="mt-3 space-y-1 border-t border-[#D6CEBF] pt-2.5 text-[13.5px]">
+                      {Number(order.discountSavings) > 0 && (
+                        <div className="flex justify-between text-[#234B26]">
+                          <span>Discount savings applied</span>
+                          <span className="font-semibold tabular-nums">− {formatINR(order.discountSavings)}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-[#66584D]">
+                        <span>Items subtotal</span>
+                        <span className="font-semibold text-[#2C1A10] tabular-nums">{formatINR(order.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-[#66584D]">
+                        <span>Shipping ({order.district})</span>
+                        <span className="font-semibold text-[#2C1A10] tabular-nums">
+                          {Number(order.shippingFee) > 0 ? formatINR(order.shippingFee) : 'FREE'}
+                        </span>
+                      </div>
+                    </div>
+
                     {order.address?.street && (
                       <p className="mt-3 border-t border-[#D6CEBF] pt-2.5 text-[13px] text-[#66584D]">
                         Delivering to: {order.address.fullName}, {order.address.street}
@@ -354,7 +374,22 @@ export default function Orders() {
                     )}
                   </div>
 
-                  {/* Post-delivery feedback form (appears strictly once Order Delivered!) */}
+                  {/* Admin-only cancellation policy notice (no customer cancel button per V1.1) */}
+                  {!isDelivered && !isCancelled && (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-2.5 text-[13px] text-[#66584D]">
+                      <span>Need to cancel or update delivery instructions? Contact our team.</span>
+                      <a
+                        href={buildWhatsAppUrl(`Hello RatnaSagar, I need help with my order ${order.id}.`, order.district)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 font-semibold text-[#6B3E26] hover:text-[#2C1A10]"
+                      >
+                        <MessageCircle size={14} />
+                        <span>Contact on WhatsApp</span>
+                      </a>
+                    </div>
+                  )}
+
                   {isDelivered && (
                     <FeedbackCard order={order} onSubmitted={handleFeedbackSaved} />
                   )}

@@ -1,9 +1,9 @@
 rules_version = '2';
 
-// RatnaSagar Mangoes — Production Firestore Security Rules
+// RatnaSagar V2 — Production Firestore Security Rules
 // Deploy with: firebase deploy --only firestore:rules
 //
-// Set the owner admin custom claim once via Firebase Admin SDK:
+// Set the verified admin custom claim via Firebase Admin SDK:
 //   admin.auth().setCustomUserClaims('<OWNER_UID>', { admin: true })
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -18,22 +18,52 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    // Public active locations & service areas (direct reads; admin writes)
+    match /locations/{locationId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /serviceAreas/{pincode} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /shippingRules/{locationId}/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // Live mango prices, discount %, and stock flags
-    // Public can read; ONLY verified admin can update
     match /settings/pricing {
       allow read: if true;
       allow write: if isAdmin();
     }
 
-    // Location-level inventory snapshots (physical, reserved, available)
-    // Strictly verified admin read/write for exports & operations
-    match /inventory/{inventoryId} {
-      allow read, write: if isAdmin();
+    match /adminSettings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
-    // User profiles — strictly owner or admin
+    // Location-level inventory (physical, reserved, available) — verified admin only
+    match /inventory/{locationId}/{document=**} {
+      allow read: if isAdmin();
+      allow write: if false; // Mutate via Python Cloud Functions only
+    }
+
+    // Global product / variety copy edits (low-risk direct writes by verified admin)
+    match /products/{productId}/{document=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // User profiles & saved addresses — strictly owner or admin
     match /users/{userId} {
       allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      match /addresses/{addressId} {
+        allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      }
     }
 
     // User carts — strictly owner
@@ -41,31 +71,34 @@ service cloud.firestore {
       allow read, write: if isSignedIn() && request.auth.uid == userId;
     }
 
-    // Orders:
-    // - Signed-in customers can create their own order and read only their orders
-    // - Customers can ONLY submit post-delivery feedback on their own delivered order
-    // - ONLY admin can view all orders and update delivery status
+    // Orders & append-only statusHistory (backend mutations via Python Cloud Functions)
     match /orders/{orderId} {
-      allow create: if isSignedIn()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'placed'
-        && request.resource.data.paymentMode == 'online';
-
       allow read: if isSignedIn()
         && (resource.data.userId == request.auth.uid || isAdmin());
 
-      allow update: if isAdmin() || (
-        isSignedIn()
+      allow create: if false; // Created exclusively by trusted backend Cloud Function
+
+      allow update: if isSignedIn()
         && resource.data.userId == request.auth.uid
         && resource.data.status == 'delivered'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback'])
-      );
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feedback']);
 
-      allow delete: if isAdmin();
+      allow delete: if false;
+
+      match /statusHistory/{eventId} {
+        allow read: if isSignedIn()
+          && (get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid || isAdmin());
+        allow write: if false; // Append-only via Python Cloud Functions
+      }
     }
 
-    // Enquiries (Contact form, Corporate & Other-city requests)
-    // Anyone can submit; ONLY admin can read/update/delete
+    // Append-only admin audit logs
+    match /adminLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false; // Written atomically by Python Cloud Functions
+    }
+
+    // Enquiries (optional contact / corporate)
     match /enquiries/{enquiryId} {
       allow create: if true;
       allow read, update, delete: if isAdmin();

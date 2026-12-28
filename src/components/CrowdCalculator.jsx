@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
+import { Tag } from 'lucide-react'
 import { MANGO_SIZES, PRODUCTS, formatINR, getUnitPrice } from '../data/products'
 import { useCart } from '../context/CartContext'
 import { useLocationContext } from '../context/LocationContext'
@@ -10,16 +11,19 @@ export default function CrowdCalculator() {
   const [size, setSize] = useState('Medium')
   const { addItem } = useCart()
   const { isServiceable, openPicker, district } = useLocationContext()
-  const { getPriceInfo } = usePricing()
+  const { getPriceInfo, discountLabel } = usePricing()
 
   const alphonso = PRODUCTS[0]
   const sizeInfo = alphonso.sizes[size]
   const priceInfo = getPriceInfo('alphonso', size, district, getUnitPrice(alphonso, size, district))
   const unitPrice = priceInfo.final
+  const originalUnitPrice = priceInfo.original
   // Estimate ~2.5 mangoes per person for a week of enjoyment
   const totalMangoes = Math.ceil(people * 2.5)
   const dozensNeeded = Math.max(1, Math.ceil(totalMangoes / 12))
   const totalPrice = dozensNeeded * unitPrice
+  const originalTotalPrice = dozensNeeded * originalUnitPrice
+  const totalSavings = Math.max(0, originalTotalPrice - totalPrice)
   const sliderPercent = ((people - 2) / (24 - 2)) * 100
 
   const handleAdd = () => {
@@ -121,7 +125,7 @@ export default function CrowdCalculator() {
                     key={sz}
                     type="button"
                     onClick={() => setSize(sz)}
-                    className={`relative rounded-full px-5 py-2.5 text-[15px] font-semibold transition-colors cursor-pointer ${
+                    className={`relative cursor-pointer rounded-full px-5 py-2.5 text-[15px] font-semibold transition-colors ${
                       active ? 'text-[#2C1A10]' : 'text-[#66584D] hover:text-[#2C1A10]'
                     }`}
                   >
@@ -157,6 +161,11 @@ export default function CrowdCalculator() {
                 </p>
               </div>
               <div className="rounded-[16px] border border-[#D6CEBF] bg-[#EBE7DC] p-4 sm:p-5">
+                {totalSavings > 0 && (
+                  <p className="mb-1 text-[12px] text-[#66584D] line-through tabular-nums">
+                    {formatINR(originalTotalPrice)}
+                  </p>
+                )}
                 <p className="font-editorial-semi text-[28px] leading-none text-[#C97A16] tabular-nums sm:text-[34px]">
                   {formatINR(totalPrice)}
                 </p>
@@ -164,12 +173,21 @@ export default function CrowdCalculator() {
               </div>
             </div>
 
+            {totalSavings > 0 && (
+              <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#E1EAE0] px-3.5 py-1.5 text-[13px] font-semibold text-[#234B26]">
+                <Tag size={13} />
+                <span>
+                  {discountLabel || 'Orchard offer'}: You save {formatINR(totalSavings)} ({priceInfo.discountPercent}% OFF)
+                </span>
+              </div>
+            )}
+
             <motion.button
               type="button"
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.97 }}
               onClick={handleAdd}
-              className="btn-gold mt-7 h-[54px] w-full cursor-pointer text-[17px] tabular-nums"
+              className="btn-gold mt-6 h-[54px] w-full cursor-pointer text-[17px] tabular-nums"
             >
               Add {dozensNeeded} {dozensNeeded === 1 ? 'dozen' : 'dozens'} · {formatINR(totalPrice)}
             </motion.button>
