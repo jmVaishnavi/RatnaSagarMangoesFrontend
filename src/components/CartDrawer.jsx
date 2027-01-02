@@ -31,7 +31,7 @@ export default function CartDrawer() {
   } = useCart()
 
   const { isAuthenticated } = useAuth()
-  const { district, isServiceable, openPicker, customCity } = useLocationContext()
+  const { district, districtName, isServiceable, openPicker, customCity, usingLiveLocations } = useLocationContext()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export default function CartDrawer() {
                 <span className="flex items-center gap-2">
                   <MapPin size={15} className={isServiceable ? 'text-[#234B26]' : 'text-[#C97A16]'} />
                   <span>
-                    Deliver to: {district === 'Other' ? 'Other city (WhatsApp)' : district}
+                    Deliver to: {district === 'Other' ? 'Other city (WhatsApp)' : districtName}
                   </span>
                 </span>
                 <span className="text-[13px] text-[#6B3E26] underline">Change</span>
@@ -119,11 +119,13 @@ export default function CartDrawer() {
                 <p className="mb-1.5 text-[13.5px] font-medium text-[#2C1A10]">
                   {!isServiceable
                     ? 'Outside serviceable districts — order via WhatsApp'
-                    : shippingInfo.isFree
-                      ? `Free shipping unlocked for ${district}!`
-                      : shippingInfo.freeThreshold
-                        ? `Add ${formatINR(amountToFreeShipping)} more for free shipping in ${district}`
-                        : `Flat shipping fee for ${district}: ${formatINR(shippingInfo.fee)}`}
+                    : usingLiveLocations
+                      ? `Provisional prices for ${districtName} — authoritative shipping & total fetched at checkout`
+                      : shippingInfo.isFree
+                        ? `Free shipping unlocked for ${districtName}!`
+                        : shippingInfo.freeThreshold
+                          ? `Add ${formatINR(amountToFreeShipping)} more for free shipping in ${districtName}`
+                          : `Flat shipping fee for ${districtName}: ${formatINR(shippingInfo.fee)}`}
                 </p>
                 <div className="h-[6px] w-full overflow-hidden rounded-full bg-[#B89572]/35">
                   <motion.div
@@ -284,7 +286,7 @@ export default function CartDrawer() {
                     <span className="font-semibold text-[#2C1A10] tabular-nums">{formatINR(subtotal)}</span>
                   </div>
                   <div className="flex justify-between text-[#66584D]">
-                    <span>Shipping ({district})</span>
+                    <span>Shipping ({districtName})</span>
                     <span className={`font-semibold tabular-nums ${shippingFee === 0 ? 'text-[#234B26]' : 'text-[#2C1A10]'}`}>
                       {shippingFee === 0 ? 'FREE' : formatINR(shippingFee)}
                     </span>

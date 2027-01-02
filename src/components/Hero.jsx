@@ -13,7 +13,7 @@ const TITLE_WORDS = ['Taste', 'the', 'Sweetness', 'of', 'Konkan.']
 export default function Hero() {
   const sectionRef = useRef(null)
   const { isAuthenticated } = useAuth()
-  const { district, openPicker } = useLocationContext()
+  const { district, districtName, openPicker, liveCatalogue } = useLocationContext()
   const { getPriceInfo } = usePricing()
   const navigate = useNavigate()
 
@@ -72,13 +72,19 @@ export default function Hero() {
     }
   }
 
+  const liveMinPaise =
+    liveCatalogue && liveCatalogue.length > 0
+      ? Math.min(...liveCatalogue.map((c) => Number(c.discountedPricePaise) || 0).filter((n) => n > 0))
+      : 0
   const startingPriceInfo = getPriceInfo(
     'alphonso',
     'Small',
-    district,
-    district === 'Bangalore' ? 1000 : 650
+    districtName,
+    districtName === 'Bangalore' ? 1000 : 650
   )
-  const startingPrice = `₹${startingPriceInfo.final.toLocaleString('en-IN')}`
+  const startingPrice = liveMinPaise > 0
+    ? `₹${Math.round(liveMinPaise / 100).toLocaleString('en-IN')}`
+    : `₹${startingPriceInfo.final.toLocaleString('en-IN')}`
 
   return (
     <section
@@ -109,7 +115,7 @@ export default function Hero() {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D6CEBF] bg-[#F6F3EC] px-3.5 py-1.5 text-[13px] font-semibold text-[#6B3E26] transition-colors hover:border-[#6B3E26]"
             >
               <MapPin size={14} className="text-[#234B26]" />
-              <span>Location: {district === 'Other' ? 'Other city' : district}</span>
+              <span>Location: {district === 'Other' ? 'Other city' : districtName}</span>
             </button>
           </div>
 

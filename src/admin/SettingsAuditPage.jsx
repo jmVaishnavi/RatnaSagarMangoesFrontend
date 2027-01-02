@@ -9,7 +9,7 @@ import {
 import { useAdminAuth } from './AdminAuthContext'
 
 export default function SettingsAuditPage() {
-  const { admin } = useAdminAuth()
+  const { admin, isFirebaseAdmin } = useAdminAuth()
   const [settings, setSettings] = useState(() => settingsService.get())
   const [admins, setAdmins] = useState([])
   const [logs, setLogs] = useState([])
@@ -90,6 +90,12 @@ export default function SettingsAuditPage() {
           Control checkout availability, stock reservation window, max dozens per order, verified admin roster, and append-only operational history.
         </p>
       </div>
+
+      {isFirebaseAdmin && (
+        <div className="rounded-[18px] border border-[#C97A16]/45 bg-[#FEF3D6] px-5 py-3.5 text-[13.5px] text-[#8C5208]">
+          <strong>Backend note:</strong> Under currently deployed <code className="rounded bg-white/70 px-1">firestore.rules</code>, <code className="rounded bg-white/70 px-1">adminSettings</code> is read-only and <code className="rounded bg-white/70 px-1">adminLogs</code> / admin roster management callables are not deployed yet. Changes here stay local preview only until those rules/callables are added.
+        </div>
+      )}
 
       {toast && (
         <div role="status" className="flex items-center gap-2 rounded-[16px] border border-[#234B26]/25 bg-[#E1EAE0] px-5 py-3 text-[14px] font-semibold text-[#234B26]">

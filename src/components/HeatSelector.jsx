@@ -8,9 +8,11 @@ export default function HeatSelector() {
   const [selectedId, setSelectedId] = useState('ready')
   const active = RIPENESS_LEVELS.find((r) => r.id === selectedId) || RIPENESS_LEVELS[1]
 
-  const scrollToCalculator = () => {
-    const el = document.getElementById('calculator')
-    if (el) el.scrollIntoView({ behavior: 'smooth' })
+  const scrollToProductGrid = () => {
+    const el = document.getElementById('mangoes')
+    if (!el) return
+    const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 24))
+    window.scrollTo({ top, behavior: 'smooth' })
   }
 
   return (
@@ -154,10 +156,10 @@ export default function HeatSelector() {
               type="button"
               whileHover={{ y: -2, scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
-              onClick={scrollToCalculator}
+              onClick={scrollToProductGrid}
               className="btn-gold mt-8 h-[52px] cursor-pointer px-7 text-[16px]"
             >
-              Estimate your requirement
+              Browse mango boxes
             </motion.button>
           </motion.div>
         </motion.div>

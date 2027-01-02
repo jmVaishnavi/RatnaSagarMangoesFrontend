@@ -9,10 +9,12 @@ import { formatINR } from '../data/products'
 export default function LocationModal() {
   const {
     district,
+    getLocationName,
     setDistrict,
     pincode,
     setPincode,
-    checkPincode,
+    checkPincodeAsync,
+    usingLiveLocations,
     customCity,
     setCustomCity,
     pickerOpen,
@@ -26,9 +28,9 @@ export default function LocationModal() {
   const isOther = district === 'Other'
   const shippingRules = shippingService.getAll()
 
-  const handleCheckPin = (e) => {
+  const handleCheckPin = async (e) => {
     e.preventDefault()
-    const res = checkPincode(pinInput)
+    const res = await checkPincodeAsync(pinInput)
     setPinResult(res)
     if (res.valid) {
       setPincode(res.pincode)
@@ -130,9 +132,11 @@ export default function LocationModal() {
             <div className="mt-4 flex flex-col gap-2.5">
               {supportedDistricts.map((city) => {
                 const active = district === city
+                const cityLabel = getLocationName(city)
                 const rule = shippingRules[city]
-                const feeLabel =
-                  !rule || rule.isActive === false || rule.flatFee === 0
+                const feeLabel = usingLiveLocations
+                  ? 'Shipping shown at checkout quote'
+                  : !rule || rule.isActive === false || rule.flatFee === 0
                     ? 'Free Delivery'
                     : rule.freeShippingThreshold > 0
                       ? `${formatINR(rule.flatFee)} shipping · Free ${formatINR(rule.freeShippingThreshold)}+`
@@ -153,7 +157,7 @@ export default function LocationModal() {
                     }`}
                   >
                     <div>
-                      <span className="text-[17px] font-semibold">{city}</span>
+                      <span className="text-[17px] font-semibold">{cityLabel}</span>
                       <span
                         className={`mt-0.5 block text-[12.5px] font-medium ${
                           active ? 'text-[#E8AB37]' : 'text-[#234B26]'

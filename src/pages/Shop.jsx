@@ -13,7 +13,7 @@ import { GlidePanel, GlideStack } from '../components/GlidePanel'
 
 export default function Shop() {
   const [globalSize, setGlobalSize] = useState('Medium')
-  const { district, setDistrict, isServiceable, customCity } = useLocationContext()
+  const { district, getLocationName, setDistrict, isServiceable, customCity, supportedDistricts } = useLocationContext()
 
   return (
     <div className="bg-[#EBE7DC] pt-[68px] md:pt-[78px]">
@@ -47,7 +47,7 @@ export default function Shop() {
                 <span className="mr-1 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#6B3E26]">
                   <MapPin size={15} className="text-[#234B26]" /> Location:
                 </span>
-                {['Pune', 'Bangalore', 'Other'].map((city) => {
+                {[...supportedDistricts, 'Other'].map((city) => {
                   const active = district === city
                   return (
                     <button
@@ -60,7 +60,7 @@ export default function Shop() {
                           : 'border-[#D6CEBF] bg-[#EBE7DC] text-[#2C1A10] hover:border-[#6B3E26]'
                       }`}
                     >
-                      {city === 'Other' ? 'Other city' : city}
+                      {city === 'Other' ? 'Other city' : getLocationName(city)}
                     </button>
                   )
                 })}

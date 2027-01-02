@@ -16,7 +16,7 @@ const NAV_LINKS = [
 export default function Navbar() {
   const { totalCount, openCart } = useCart()
   const { user, isAuthenticated, logout } = useAuth()
-  const { district, isServiceable, openPicker } = useLocationContext()
+  const { district, districtName, isServiceable, openPicker } = useLocationContext()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [scrolled, setScrolled] = useState(false)
@@ -100,7 +100,7 @@ export default function Navbar() {
             aria-label="Change delivery location"
           >
             <MapPin size={15} className={isServiceable ? 'text-[#234B26]' : 'text-[#E8AB37]'} />
-            <span>{district === 'Other' ? 'Other city' : district}</span>
+            <span>{district === 'Other' ? 'Other city' : districtName}</span>
             <ChevronDown size={14} className="opacity-70" />
           </button>
 
@@ -234,7 +234,7 @@ export default function Navbar() {
               >
                 <span className="flex items-center gap-2">
                   <MapPin size={17} className="text-[#234B26]" />
-                  Deliver to: {district === 'Other' ? 'Other city (WhatsApp)' : district}
+                  Deliver to: {district === 'Other' ? 'Other city (WhatsApp)' : districtName}
                 </span>
                 <ChevronDown size={16} />
               </button>

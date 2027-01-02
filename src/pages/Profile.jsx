@@ -19,6 +19,12 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { useLocationContext } from '../context/LocationContext'
 import { addressesService, orderService, STORE_UPDATE_EVENT } from '../services/firebaseService'
+import {
+  deleteLiveAddress,
+  fetchCustomerOrders,
+  fetchSavedAddresses,
+  saveLiveAddress,
+} from '../services/firestore/customerApi'
 import { buildCorporateWhatsAppUrl, SITE_CONFIG } from '../config/siteConfig'
 
 const EMPTY_ADDR = {
@@ -27,15 +33,31 @@ const EMPTY_ADDR = {
   fullName: '',
   phone: '',
   street: '',
+  addressLine2: '',
   landmark: '',
   city: 'Pune',
+  state: 'Maharashtra',
   pincode: '',
   isDefault: false,
 }
 
 export default function Profile() {
-  const { user, isAuthenticated, logout, updateProfile, changePassword, deleteAccount } = useAuth()
-  const { district, setDistrict, supportedDistricts, checkPincode } = useLocationContext()
+  const {
+    user,
+    isAuthenticated,
+    isFirebaseAuth,
+    authReady,
+    profileLoading,
+    profileError,
+    retryProfileInit,
+    logout,
+    updateProfile,
+    changePassword,
+    linkGoogleProvider,
+    linkPasswordProvider,
+    deleteAccount,
+  } = useAuth()
+  const { district, getLocationName, setDistrict, supportedDistricts, checkPincodeAsync } = useLocationContext()
   const navigate = useNavigate()
 
   const [activeTab, setActiveTab] = useState('details')
@@ -57,7 +79,7 @@ export default function Profile() {
   const [showAddrForm, setShowAddrForm] = useState(false)
   const [addrMsg, setAddrMsg] = useState({ type: '', text: '' })
 
-  // Password state
+  // Password & provider-linking state
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -65,11 +87,21 @@ export default function Profile() {
   const [showNew, setShowNew] = useState(false)
   const [pwdMsg, setPwdMsg] = useState({ type: '', text: '' })
   const [savingPwd, setSavingPwd] = useState(false)
+  const [linkMsg, setLinkMsg] = useState({ type: '', text: '' })
+  const [linkingProvider, setLinkingProvider] = useState('')
+  const [linkPassword, setLinkPassword] = useState('')
+  const [linkPasswordConfirm, setLinkPasswordConfirm] = useState('')
+
+  const providerIds = user?.providerIds || []
+  const hasGoogleLinked = providerIds.includes('google.com')
+  const hasPasswordLinked = !isFirebaseAuth || providerIds.includes('password')
 
   // Delete confirmation state
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
+    if (!authReady || profileLoading) return
+    if (profileError) return
     if (!isAuthenticated) {
       navigate('/login', {
         replace: true,
@@ -80,7 +112,32 @@ export default function Profile() {
       })
       return
     }
-    const refresh = () => {
+    const refresh = async () => {
+      if (isFirebaseAuth && user?.uid) {
+        const [ordRes, addrRes] = await Promise.all([
+          fetchCustomerOrders(user.uid),
+          fetchSavedAddresses(user.uid),
+        ])
+        if (ordRes.ok) {
+          setOrdersCount(ordRes.orders.length)
+          setDeliveredCount(ordRes.orders.filter((o) => o.fulfilmentStatus === 'delivered' || o.status === 'delivered').length)
+        }
+        if (addrRes.ok) {
+          setAddresses(
+            addrRes.addresses.map((a) => {
+              const cleanCity = getLocationName(a.city) || a.city || 'Saved Address'
+              return {
+                ...a,
+                city: cleanCity,
+                label: cleanCity,
+                phone: a.mobile || a.phone || '',
+                street: a.addressLine1 || a.street || '',
+              }
+            })
+          )
+        }
+        return
+      }
       const list = orderService.getOrders(user?.id || null)
       setOrdersCount(list.length)
       setDeliveredCount(list.filter((o) => o.status === 'delivered').length)
@@ -89,7 +146,7 @@ export default function Profile() {
     refresh()
     window.addEventListener(STORE_UPDATE_EVENT, refresh)
     return () => window.removeEventListener(STORE_UPDATE_EVENT, refresh)
-  }, [isAuthenticated, user?.id, navigate])
+  }, [authReady, profileLoading, isAuthenticated, isFirebaseAuth, user?.id, user?.uid, navigate, getLocationName])
 
   useEffect(() => {
     setName(user?.name || '')
@@ -130,7 +187,7 @@ export default function Profile() {
     setProfileMsg({ type: 'success', text: 'Profile details saved successfully.' })
   }
 
-  const handleSaveAddress = (e) => {
+  const handleSaveAddress = async (e) => {
     e.preventDefault()
     setAddrMsg({ type: '', text: '' })
     if (!addrForm.fullName.trim()) {
@@ -149,7 +206,58 @@ export default function Profile() {
       setAddrMsg({ type: 'error', text: 'Enter a valid 6-digit pincode.' })
       return
     }
-    const pinCheck = checkPincode(addrForm.pincode.trim())
+    const pinCheck = await checkPincodeAsync(addrForm.pincode.trim())
+    const derivedState =
+      (addrForm.state || '').trim() ||
+      (pinCheck.state || (pinCheck.locationId === 'Bangalore' ? 'Karnataka' : 'Maharashtra'))
+
+    if (isFirebaseAuth && user?.uid) {
+      const cleanCityName =
+        getLocationName(addrForm.city) ||
+        pinCheck.city ||
+        getLocationName(pinCheck.locationId) ||
+        'Pune'
+      const res = await saveLiveAddress(user.uid, {
+        id: addrForm.id,
+        fullName: addrForm.fullName,
+        mobile: addrForm.phone,
+        addressLine1: addrForm.street,
+        addressLine2: addrForm.addressLine2 || '',
+        landmark: addrForm.landmark || '',
+        city: cleanCityName,
+        state: derivedState,
+        pincode: addrForm.pincode,
+      })
+      if (!res.ok) {
+        setAddrMsg({ type: 'error', text: res.error })
+        return
+      }
+      const listRes = await fetchSavedAddresses(user.uid)
+      if (listRes.ok) {
+        setAddresses(
+          listRes.addresses.map((a) => {
+            const cleanCity = getLocationName(a.city) || a.city || 'Saved Address'
+            return {
+              ...a,
+              city: cleanCity,
+              label: cleanCity,
+              phone: a.mobile || '',
+              street: a.addressLine1 || '',
+            }
+          })
+        )
+      }
+      setShowAddrForm(false)
+      setAddrForm(EMPTY_ADDR)
+      setAddrMsg({
+        type: 'success',
+        text: pinCheck.serviceable
+          ? 'Address saved to Firebase!'
+          : 'Address saved (note: pincode is outside serviceable delivery zones).',
+      })
+      return
+    }
+
     const res = addressesService.save(user.id, {
       ...addrForm,
       city: pinCheck.serviceable && pinCheck.locationId ? pinCheck.locationId : addrForm.city,
@@ -177,26 +285,118 @@ export default function Profile() {
     setSavingPwd(true)
     const res = await changePassword({ currentPassword, newPassword })
     setSavingPwd(false)
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
     if (!res.ok) {
       setPwdMsg({ type: 'error', text: res.error })
       return
     }
-    setCurrentPassword('')
-    setNewPassword('')
-    setConfirmPassword('')
     setPwdMsg({ type: 'success', text: 'Password updated successfully.' })
+  }
+
+  const handleLinkGoogle = async () => {
+    setLinkMsg({ type: '', text: '' })
+    setLinkingProvider('google')
+    const res = await linkGoogleProvider()
+    setLinkingProvider('')
+    if (!res.ok) {
+      setLinkMsg({ type: 'error', text: res.error })
+      return
+    }
+    setLinkMsg({
+      type: 'success',
+      text: `Google sign-in linked to your existing account (UID unchanged: ${res.uid}).`,
+    })
+  }
+
+  const handleLinkPassword = async (e) => {
+    e.preventDefault()
+    setLinkMsg({ type: '', text: '' })
+    if (linkPassword.length < 6) {
+      setLinkPassword('')
+      setLinkPasswordConfirm('')
+      setLinkMsg({ type: 'error', text: 'Password must be at least 6 characters long.' })
+      return
+    }
+    if (linkPassword !== linkPasswordConfirm) {
+      setLinkPassword('')
+      setLinkPasswordConfirm('')
+      setLinkMsg({ type: 'error', text: 'Password and confirmation do not match.' })
+      return
+    }
+    const pwdToLink = linkPassword
+    setLinkPassword('')
+    setLinkPasswordConfirm('')
+    setLinkingProvider('password')
+    const res = await linkPasswordProvider({ newPassword: pwdToLink })
+    setLinkingProvider('')
+    if (!res.ok) {
+      setLinkMsg({ type: 'error', text: res.error })
+      return
+    }
+    setLinkMsg({
+      type: 'success',
+      text: `Email & password sign-in added to your existing account (UID unchanged: ${res.uid}).`,
+    })
   }
 
   const tabs = [
     { id: 'details', label: 'Profile details', icon: User },
     { id: 'addresses', label: `Saved addresses (${addresses.length})`, icon: MapPin },
-    { id: 'password', label: 'Change password', icon: Lock },
+    { id: 'password', label: hasPasswordLinked ? 'Change password' : 'Sign-in methods', icon: Lock },
     { id: 'security', label: 'Account & settings', icon: Shield },
   ]
+
+  if (!authReady || profileLoading) {
+    return (
+      <section className="flex min-h-screen items-center justify-center bg-[#EBE7DC] pt-[106px] pb-24">
+        <div className="flex flex-col items-center gap-3 text-[#6B3E26]">
+          <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#D6CEBF] border-t-[#E8AB37]" />
+          <p className="text-[15px] font-semibold">Loading your profile...</p>
+        </div>
+      </section>
+    )
+  }
+
+  if (isAuthenticated && profileError) {
+    return (
+      <section className="flex min-h-screen items-center justify-center bg-[#EBE7DC] px-5 pt-[106px] pb-24">
+        <div className="w-full max-w-[540px] rounded-[28px] border border-[#9E2711]/30 bg-[#F6F3EC] p-8 text-center shadow-[0_18px_46px_rgba(44,26,16,0.07)]">
+          <h1 className="type-h3 text-[#2C1A10]">Could not load your profile.</h1>
+          <p role="alert" className="mt-3 text-[15px] text-[#9E2711]">{profileError}</p>
+          <p className="mt-2 text-[13px] text-[#66584D]">
+            Signed in as <strong>{user?.email || user?.uid}</strong>. Protected pages stay paused until your Firestore profile finishes loading.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button type="button" onClick={retryProfileInit} className="btn-gold h-[48px] cursor-pointer px-7 text-[15px]">
+              Retry loading profile
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout()
+                navigate('/login')
+              }}
+              className="btn-crate-outline h-[48px] cursor-pointer px-7 text-[15px]"
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="min-h-screen bg-[#EBE7DC] pt-[106px] pb-24 md:pt-[122px]">
       <div className="mx-auto max-w-[1000px] px-5 md:px-8 lg:px-10">
+        {profileError && (
+          <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#9E2711]/30 bg-[#F4D8CC] px-5 py-3.5 text-[14px] font-medium text-[#9E2711]">
+            <span>{profileError}</span>
+            <button type="button" onClick={retryProfileInit} className="cursor-pointer font-bold underline">Retry</button>
+          </div>
+        )}
         <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="type-eyebrow mb-2">Your account</p>
@@ -342,7 +542,7 @@ export default function Profile() {
                       >
                         {supportedDistricts.map((city) => (
                           <option key={city} value={city}>
-                            {city} (Direct online ordering)
+                            {getLocationName(city)} (Direct online ordering)
                           </option>
                         ))}
                         <option value="Other">Other city (WhatsApp orders)</option>
@@ -350,35 +550,52 @@ export default function Profile() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-                    <div className="sm:col-span-2">
-                      <label htmlFor="prof-addr" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
-                        Primary delivery address
-                      </label>
-                      <input
-                        id="prof-addr"
-                        type="text"
-                        value={defaultAddress}
-                        onChange={(e) => setDefaultAddress(e.target.value)}
-                        placeholder="Flat / House no., street, area"
-                        className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
-                      />
+                  {!isFirebaseAuth && (
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                      <div className="sm:col-span-2">
+                        <label htmlFor="prof-addr" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
+                          Primary delivery address
+                        </label>
+                        <input
+                          id="prof-addr"
+                          type="text"
+                          value={defaultAddress}
+                          onChange={(e) => setDefaultAddress(e.target.value)}
+                          placeholder="Flat / House no., street, area"
+                          className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="prof-pin" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
+                          Pincode
+                        </label>
+                        <input
+                          id="prof-pin"
+                          type="text"
+                          maxLength={6}
+                          value={pincode}
+                          onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="411004"
+                          className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label htmlFor="prof-pin" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
-                        Pincode
-                      </label>
-                      <input
-                        id="prof-pin"
-                        type="text"
-                        maxLength={6}
-                        value={pincode}
-                        onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="411004"
-                        className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
-                      />
-                    </div>
-                  </div>
+                  )}
+                  {isFirebaseAuth && (
+                    <p className="rounded-[14px] border border-[#D6CEBF] bg-[#EBE7DC]/70 px-4 py-3 text-[13.5px] text-[#66584D]">
+                      Profile saves only <strong>name</strong> and <strong>phone</strong> to{' '}
+                      <span className="font-mono text-[12px]">users/{'{uid}'}</span> per security rules (email cannot be edited here).
+                      Manage delivery addresses under the{' '}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('addresses')}
+                        className="cursor-pointer font-semibold text-[#6B3E26] underline"
+                      >
+                        Saved addresses
+                      </button>{' '}
+                      tab.
+                    </p>
+                  )}
 
                   {profileMsg.text && (
                     <p
@@ -433,7 +650,7 @@ export default function Profile() {
                           ...EMPTY_ADDR,
                           fullName: user?.name || '',
                           phone: user?.phone || '',
-                          city: supportedDistricts[0] || 'Pune',
+                          city: getLocationName(supportedDistricts[0]) || 'Pune',
                         })
                         setShowAddrForm(true)
                         setAddrMsg({ type: '', text: '' })
@@ -522,9 +739,10 @@ export default function Profile() {
                             onChange={(e) => setAddrForm((p) => ({ ...p, city: e.target.value }))}
                             className="w-full rounded-[12px] border border-[#D6CEBF] bg-white px-3.5 py-2.5 text-[14px]"
                           >
-                            {supportedDistricts.map((city) => (
-                              <option key={city} value={city}>{city}</option>
-                            ))}
+                            {supportedDistricts.map((city) => {
+                              const label = getLocationName(city)
+                              return <option key={city} value={label}>{label}</option>
+                            })}
                             <option value="Other">Other</option>
                           </select>
                         </div>
@@ -585,7 +803,7 @@ export default function Profile() {
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[16px] font-bold text-[#2C1A10]">{addr.label}</span>
+                              <span className="text-[16px] font-bold text-[#2C1A10]">{getLocationName(addr.label) || addr.label}</span>
                               {addr.isDefault && (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-[#234B26] px-2.5 py-0.5 text-[11px] font-semibold text-[#E1EAE0]">
                                   <CheckCircle2 size={11} /> Default
@@ -606,7 +824,12 @@ export default function Profile() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
+                                onClick={async () => {
+                                  if (isFirebaseAuth && user?.uid) {
+                                    const res = await deleteLiveAddress(user.uid, addr.id)
+                                    if (res.ok) setAddresses((prev) => prev.filter((a) => a.id !== addr.id))
+                                    return
+                                  }
                                   const res = addressesService.remove(user.id, addr.id)
                                   if (res.ok) setAddresses(res.list)
                                 }}
@@ -619,7 +842,7 @@ export default function Profile() {
                           </div>
                           <p className="mt-2 text-[14px] font-medium text-[#2C1A10]">{addr.fullName} · {addr.phone}</p>
                           <p className="mt-1 text-[13.5px] leading-snug text-[#66584D]">
-                            {addr.street}{addr.landmark ? `, ${addr.landmark}` : ''}, {addr.city} – {addr.pincode}
+                            {addr.street}{addr.landmark ? `, ${addr.landmark}` : ''}, {getLocationName(addr.city) || addr.city} – {addr.pincode}
                           </p>
                           {!addr.isDefault && (
                             <button
@@ -641,99 +864,207 @@ export default function Profile() {
               )}
 
               {activeTab === 'password' && (
-                <motion.form
+                <motion.div
                   key="password"
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
                   transition={{ duration: 0.22 }}
-                  onSubmit={handleSavePassword}
-                  className="max-w-[520px] space-y-5"
+                  className="max-w-[560px] space-y-6"
                 >
-                  <div>
-                    <label htmlFor="pwd-current" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
-                      Current password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="pwd-current"
-                        type={showCurrent ? 'text' : 'password'}
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        placeholder="Enter current password"
-                        className="w-full rounded-[14px] border border-[#D6CEBF] bg-white py-3 pr-11 pl-4 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowCurrent((v) => !v)}
-                        aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
-                        className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer text-[#66584D] hover:text-[#2C1A10]"
-                      >
-                        {showCurrent ? <EyeOff size={18} /> : <Eye size={18} />}
-                      </button>
+                  {isFirebaseAuth && (
+                    <div className="rounded-[20px] border border-[#D6CEBF] bg-[#EBE7DC]/75 p-5 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-[16px] font-semibold text-[#2C1A10]">Linked sign-in methods</h3>
+                          <p className="mt-0.5 text-[12.5px] text-[#66584D]">
+                            Account UID: <span className="font-mono text-[#2C1A10]">{user?.uid}</span>
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <span
+                            className={`rounded-full px-3 py-1 text-[12px] font-semibold ${
+                              hasGoogleLinked ? 'bg-[#E1EAE0] text-[#234B26]' : 'bg-white text-[#66584D]'
+                            }`}
+                          >
+                            Google: {hasGoogleLinked ? 'Linked' : 'Not linked'}
+                          </span>
+                          <span
+                            className={`rounded-full px-3 py-1 text-[12px] font-semibold ${
+                              hasPasswordLinked ? 'bg-[#E1EAE0] text-[#234B26]' : 'bg-white text-[#66584D]'
+                            }`}
+                          >
+                            Password: {hasPasswordLinked ? 'Linked' : 'Not linked'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {!hasGoogleLinked && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#D6CEBF] bg-white p-4">
+                          <div>
+                            <p className="text-[14.5px] font-semibold text-[#2C1A10]">Link Google sign-in</p>
+                            <p className="text-[13px] text-[#66584D]">
+                              Sign in with Google using this exact same UID and order history.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={linkingProvider !== ''}
+                            onClick={handleLinkGoogle}
+                            className="btn-crate-outline h-[40px] shrink-0 cursor-pointer px-4 text-[13.5px] disabled:opacity-60"
+                          >
+                            {linkingProvider === 'google' ? 'Linking...' : 'Link Google'}
+                          </button>
+                        </div>
+                      )}
+
+                      {linkMsg.text && (
+                        <p
+                          role="status"
+                          className={`rounded-[14px] px-4 py-3 text-[13.5px] font-medium ${
+                            linkMsg.type === 'success'
+                              ? 'bg-[#E1EAE0] text-[#234B26]'
+                              : 'bg-[#F4D8CC] text-[#9E2711]'
+                          }`}
+                        >
+                          {linkMsg.text}
+                        </p>
+                      )}
                     </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="pwd-new" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
-                      New password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="pwd-new"
-                        type={showNew ? 'text' : 'password'}
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="At least 6 characters"
-                        className="w-full rounded-[14px] border border-[#D6CEBF] bg-white py-3 pr-11 pl-4 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNew((v) => !v)}
-                        aria-label={showNew ? 'Hide new password' : 'Show new password'}
-                        className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer text-[#66584D] hover:text-[#2C1A10]"
-                      >
-                        {showNew ? <EyeOff size={18} /> : <Eye size={18} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="pwd-confirm" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
-                      Confirm new password
-                    </label>
-                    <input
-                      id="pwd-confirm"
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter new password"
-                      className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
-                    />
-                  </div>
-
-                  {pwdMsg.text && (
-                    <p
-                      role="status"
-                      className={`rounded-[14px] px-4 py-3 text-[14px] font-medium ${
-                        pwdMsg.type === 'success'
-                          ? 'bg-[#E1EAE0] text-[#234B26]'
-                          : 'bg-[#F4D8CC] text-[#9E2711]'
-                      }`}
-                    >
-                      {pwdMsg.text}
-                    </p>
                   )}
 
-                  <motion.button
-                    type="submit"
-                    disabled={savingPwd}
-                    whileTap={{ scale: 0.97 }}
-                    className="btn-gold h-[48px] cursor-pointer px-7 text-[15px] disabled:opacity-60"
-                  >
-                    {savingPwd ? 'Updating...' : 'Update password'}
-                  </motion.button>
-                </motion.form>
+                  {!hasPasswordLinked ? (
+                    <form onSubmit={handleLinkPassword} className="space-y-4">
+                      <div>
+                        <h3 className="text-[17px] font-semibold text-[#2C1A10]">Add password sign-in</h3>
+                        <p className="mt-1 text-[13.5px] text-[#66584D]">
+                          You signed in with Google. Add a password to also log in with{' '}
+                          <strong>{user?.email}</strong> using your existing account UID.
+                        </p>
+                      </div>
+                      <div>
+                        <label htmlFor="link-pwd-new" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
+                          New password
+                        </label>
+                        <input
+                          id="link-pwd-new"
+                          type="password"
+                          value={linkPassword}
+                          onChange={(e) => setLinkPassword(e.target.value)}
+                          placeholder="At least 6 characters"
+                          className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="link-pwd-confirm" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
+                          Confirm password
+                        </label>
+                        <input
+                          id="link-pwd-confirm"
+                          type="password"
+                          value={linkPasswordConfirm}
+                          onChange={(e) => setLinkPasswordConfirm(e.target.value)}
+                          placeholder="Re-enter password"
+                          className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
+                        />
+                      </div>
+                      <motion.button
+                        type="submit"
+                        disabled={linkingProvider !== ''}
+                        whileTap={{ scale: 0.97 }}
+                        className="btn-gold h-[48px] cursor-pointer px-7 text-[15px] disabled:opacity-60"
+                      >
+                        {linkingProvider === 'password' ? 'Adding password...' : 'Add password'}
+                      </motion.button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleSavePassword} className="space-y-5">
+                      <div>
+                        <label htmlFor="pwd-current" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
+                          Current password
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="pwd-current"
+                            type={showCurrent ? 'text' : 'password'}
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            placeholder="Enter current password"
+                            className="w-full rounded-[14px] border border-[#D6CEBF] bg-white py-3 pr-11 pl-4 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowCurrent((v) => !v)}
+                            aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
+                            className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer text-[#66584D] hover:text-[#2C1A10]"
+                          >
+                            {showCurrent ? <EyeOff size={18} /> : <Eye size={18} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label htmlFor="pwd-new" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
+                          New password
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="pwd-new"
+                            type={showNew ? 'text' : 'password'}
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            placeholder="At least 6 characters"
+                            className="w-full rounded-[14px] border border-[#D6CEBF] bg-white py-3 pr-11 pl-4 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowNew((v) => !v)}
+                            aria-label={showNew ? 'Hide new password' : 'Show new password'}
+                            className="absolute top-1/2 right-3 -translate-y-1/2 cursor-pointer text-[#66584D] hover:text-[#2C1A10]"
+                          >
+                            {showNew ? <EyeOff size={18} /> : <Eye size={18} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label htmlFor="pwd-confirm" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
+                          Confirm new password
+                        </label>
+                        <input
+                          id="pwd-confirm"
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="Re-enter new password"
+                          className="w-full rounded-[14px] border border-[#D6CEBF] bg-white px-4 py-3 text-[15px] text-[#2C1A10] focus:border-[#C97A16] focus:outline-none"
+                        />
+                      </div>
+
+                      {pwdMsg.text && (
+                        <p
+                          role="status"
+                          className={`rounded-[14px] px-4 py-3 text-[14px] font-medium ${
+                            pwdMsg.type === 'success'
+                              ? 'bg-[#E1EAE0] text-[#234B26]'
+                              : 'bg-[#F4D8CC] text-[#9E2711]'
+                          }`}
+                        >
+                          {pwdMsg.text}
+                        </p>
+                      )}
+
+                      <motion.button
+                        type="submit"
+                        disabled={savingPwd}
+                        whileTap={{ scale: 0.97 }}
+                        className="btn-gold h-[48px] cursor-pointer px-7 text-[15px] disabled:opacity-60"
+                      >
+                        {savingPwd ? 'Updating...' : 'Update password'}
+                      </motion.button>
+                    </form>
+                  )}
+                </motion.div>
               )}
 
               {activeTab === 'security' && (
@@ -792,10 +1123,22 @@ export default function Profile() {
                       <div>
                         <h3 className="text-[16px] font-semibold text-[#9E2711]">Delete account</h3>
                         <p className="mt-1 text-[14px] text-[#6B3E26]">
-                          Removes your local demo login profile from this browser.
+                          {isFirebaseAuth
+                            ? 'Customer profile deletion is disabled by Firestore security rules. Contact support to request removal.'
+                            : 'Removes your local demo login profile from this browser.'}
                         </p>
                       </div>
-                      {!confirmDelete ? (
+                      {isFirebaseAuth ? (
+                        <a
+                          href={buildCorporateWhatsAppUrl(`Account deletion request for ${user?.email || user?.uid || ''}`)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-crate-outline h-[42px] shrink-0 px-5 text-[14px]"
+                        >
+                          <MessageCircle size={15} />
+                          <span>Request removal</span>
+                        </a>
+                      ) : !confirmDelete ? (
                         <button
                           type="button"
                           onClick={() => setConfirmDelete(true)}

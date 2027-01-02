@@ -20,7 +20,7 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
   const [added, setAdded] = useState(false)
   const timerRef = useRef(null)
   const { addItem } = useCart()
-  const { isServiceable, openPicker, customCity, district } = useLocationContext()
+  const { isServiceable, openPicker, customCity, district, districtName, liveCatalogue, usingLiveLocations } = useLocationContext()
   const { getPriceInfo } = usePricing()
 
   useEffect(() => {
@@ -33,11 +33,31 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
     }
   }, [])
 
+  const liveMatch = (liveCatalogue || []).find(
+    (c) =>
+      String(c.productId || '').toLowerCase() === product.id.toLowerCase() &&
+      String(c.variantLabel || '').toLowerCase().includes(size.toLowerCase())
+  )
+  const hasLiveCatalogue = Boolean(usingLiveLocations && liveCatalogue && liveCatalogue.length > 0)
   const sizeInfo = product.sizes[size] || product.sizes.Medium
-  const fallbackPrice = getUnitPrice(product, size, district)
-  const priceInfo = getPriceInfo(product.id, size, district, fallbackPrice)
+  const fallbackPrice = getUnitPrice(product, size, districtName)
+  const priceInfo = liveMatch
+    ? {
+        original: Math.round(liveMatch.actualPricePaise / 100),
+        final: Math.round(liveMatch.discountedPricePaise / 100),
+        discountPercent:
+          liveMatch.actualPricePaise > liveMatch.discountedPricePaise
+            ? Math.round(((liveMatch.actualPricePaise - liveMatch.discountedPricePaise) / liveMatch.actualPricePaise) * 100)
+            : 0,
+        hasDiscount: liveMatch.actualPricePaise > liveMatch.discountedPricePaise,
+        inStock: liveMatch.isOrderable !== false,
+      }
+    : hasLiveCatalogue
+      ? { original: 0, final: 0, discountPercent: 0, hasDiscount: false, inStock: false }
+      : getPriceInfo(product.id, size, districtName, fallbackPrice)
   const unitPrice = priceInfo.final
   const inStock = priceInfo.inStock
+  const displayImage = liveMatch?.imageUrl || product.image
 
   const handleAdd = () => {
     if (!isServiceable) {
@@ -46,14 +66,16 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
     }
     addItem(
       {
-        id: `${product.id}-${size}-${district}`,
-        productId: product.id,
-        name: product.name,
-        size,
-        subtitle: `${size} (${sizeInfo.weight}) · ${district}`,
+        id: liveMatch ? liveMatch.catalogItemId : `${product.id}-${size}-${districtName}`,
+        catalogItemId: liveMatch ? liveMatch.catalogItemId : null,
+        productId: liveMatch ? liveMatch.productId : product.id,
+        varietyId: liveMatch ? liveMatch.varietyId : null,
+        name: liveMatch ? liveMatch.productName : product.name,
+        size: liveMatch ? liveMatch.variantLabel : size,
+        subtitle: `${size} (${sizeInfo.weight}) · ${districtName}`,
         weight: sizeInfo.packNote,
         price: unitPrice,
-        image: product.image,
+        image: displayImage,
         slug: product.slug,
       },
       1
@@ -83,7 +105,7 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
               inStock ? 'bg-[#E1EAE0] text-[#234B26]' : 'bg-[#F4D8CC] text-[#9E2711]'
             }`}
           >
-            {inStock ? product.badge : 'Sold out'}
+            {inStock ? product.badge : hasLiveCatalogue ? 'Not live yet' : 'Sold out'}
           </span>
         </div>
       </div>
@@ -101,7 +123,7 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
           className="h-full w-auto max-w-[190px] will-change-transform"
         >
           <JarCutout
-            src={product.image}
+            src={displayImage}
             alt={`${product.name} mango`}
             shadow={false}
             className="h-full w-full drop-shadow-[0_20px_28px_rgba(44,26,16,0.22)]"
@@ -166,7 +188,7 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
         <div>
           <div className="flex items-baseline gap-2">
             <span className="font-editorial-semi text-[28px] leading-none text-[#2C1A10] tabular-nums">
-              {formatINR(unitPrice)}
+              {hasLiveCatalogue && !liveMatch ? '—' : formatINR(unitPrice)}
             </span>
             {priceInfo.hasDiscount && (
               <span className="text-[14px] font-medium text-[#66584D] line-through tabular-nums">
@@ -174,7 +196,9 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
               </span>
             )}
           </div>
-          <span className="text-[13px] text-[#66584D]">/ dozen</span>
+          <span className="text-[13px] text-[#66584D]">
+            {hasLiveCatalogue && !liveMatch ? `Not listed in ${districtName}` : '/ dozen'}
+          </span>
         </div>
 
         {isServiceable ? (
@@ -185,7 +209,7 @@ function MangoCard({ product, index, globalSize, cardRef, imgRef }) {
             aria-live="polite"
             className="btn-gold h-[50px] min-w-[96px] cursor-pointer px-6 text-[16px] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {!inStock ? 'Sold out' : added ? 'Added' : 'Add'}
+            {!inStock ? (hasLiveCatalogue ? 'Unavailable' : 'Sold out') : added ? 'Added' : 'Add'}
           </button>
         ) : (
           <a
@@ -232,56 +256,25 @@ export default function ProductGrid({ globalSize = null }) {
         }
       )
 
-      // Desktop: exact Framer horizontal slide-in from right -> rest -> slide out right
+      // Desktop: crisp horizontal slide-in so all 3 cards settle cleanly in one sharp, aligned row
       mm.add('(min-width: 768px)', () => {
-        cardsRef.current.forEach((card, idx) => {
-          if (!card) return
-          const tl = gsap.timeline({
+        gsap.fromTo(
+          cardsRef.current.filter(Boolean),
+          { x: 48, opacity: 0.25 },
+          {
+            x: 0,
+            opacity: 1,
+            duration: 0.58,
+            stagger: 0.06,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
             scrollTrigger: {
               trigger: '.jars-product-list',
-              start: 'top 95%',
-              end: 'bottom 5%',
-              scrub: 0.45,
+              start: 'top 92%',
+              toggleActions: 'play none none reset',
             },
-          })
-          const enterStart = idx * 0.08
-          const enterEnd = 0.34 + idx * 0.06
-          const exitStart = 0.74 + idx * 0.02
-
-          tl.fromTo(
-            card,
-            { x: 200, opacity: 0.18 },
-            { x: 0, opacity: 1, duration: enterEnd - enterStart, ease: 'power2.out' },
-            enterStart
-          ).to(
-            card,
-            { x: 180, opacity: 0.25, duration: 1 - exitStart, ease: 'power2.in' },
-            exitStart
-          )
-        })
-
-        // Subtle scroll float/tilt on Cards 2 & 3 mangoes
-        jarImgsRef.current.forEach((imgWrap, idx) => {
-          if (!imgWrap || idx === 0) return
-          const tl = gsap.timeline({
-            scrollTrigger: {
-              trigger: '.jars-product-list',
-              start: 'top 85%',
-              end: 'bottom 10%',
-              scrub: 0.45,
-            },
-          })
-          tl.fromTo(
-            imgWrap,
-            { y: -4, rotate: -0.4 },
-            { y: 0, rotate: 0, duration: 0.35 },
-            0
-          ).to(
-            imgWrap,
-            { y: idx === 1 ? -9 : -20, rotate: idx === 1 ? -1.8 : -4.1, duration: 0.3 },
-            0.7
-          )
-        })
+          }
+        )
       })
 
       // Mobile: crisp per-card slide-in & settle so every card is centered & responsive to tap
@@ -337,7 +330,7 @@ export default function ProductGrid({ globalSize = null }) {
     <section
       id="mangoes"
       ref={sectionRef}
-      className="overflow-x-clip bg-[#EBE7DC] py-[76px] md:py-[100px] lg:py-[124px]"
+      className="scroll-mt-8 overflow-x-clip bg-[#EBE7DC] py-[76px] md:py-[96px] lg:py-[112px]"
     >
       <div className="mx-auto max-w-[1280px] px-5 md:px-8 lg:px-10">
         <div className="jars-heading mb-12 flex flex-col items-start gap-4 md:mb-14">

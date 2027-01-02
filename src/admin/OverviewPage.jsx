@@ -19,8 +19,11 @@ import {
   ORDER_STATUSES,
   STORE_UPDATE_EVENT,
 } from '../services/firebaseService'
+import { adminFetchLocationInventory, adminFetchLocations, adminFetchOrders } from '../services/firestore/adminApi'
+import { useAdminAuth } from './AdminAuthContext'
 import { usePricing } from '../context/PricingContext'
 import { formatINR } from '../data/products'
+import { formatPaiseINR } from '../utils/money'
 
 function MetricCard({ title, value, subtitle, icon: Icon, accent = 'bg-[#EBE7DC] text-[#6B3E26]', to }) {
   const card = (
@@ -58,16 +61,43 @@ const STATUS_TEXT = {
 }
 
 export default function OverviewPage() {
+  const { isFirebaseAdmin } = useAdminAuth()
   const { discountActive, discountPercent, discountLabel } = usePricing()
   const [orders, setOrders] = useState([])
   const [enquiries, setEnquiries] = useState([])
   const [lowStockCount, setLowStockCount] = useState(0)
 
-  const loadData = useCallback(() => {
+  const loadData = useCallback(async () => {
+    if (isFirebaseAdmin) {
+      const [ordRes, locRes] = await Promise.all([adminFetchOrders(), adminFetchLocations()])
+      if (ordRes.ok) {
+        // Show paid active orders only in Overview (separate from failed payments)
+        setOrders(ordRes.orders.filter((o) => {
+          const st = String(o.payment?.status || o.paymentStatus || '').toLowerCase()
+          return st === 'paid' || st === 'captured'
+        }))
+      }
+      if (locRes.ok) {
+        let low = 0
+        await Promise.all(
+          locRes.locations.map(async (loc) => {
+            const invRes = await adminFetchLocationInventory(loc.id)
+            if (invRes.ok) {
+              low += invRes.items.filter((i) => i.isLowStock || i.isOutOfStock).length
+            }
+          })
+        )
+        setLowStockCount(low)
+      } else {
+        setLowStockCount(0)
+      }
+      setEnquiries([])
+      return
+    }
     setOrders(orderService.getAllOrders())
     setEnquiries(enquiryService.getAll())
     setLowStockCount(inventoryService.getAllList('all').filter((i) => i.isLowStock || i.isOutOfStock).length)
-  }, [])
+  }, [isFirebaseAdmin])
 
   useEffect(() => {
     loadData()
@@ -80,10 +110,16 @@ export default function OverviewPage() {
     loadData()
   }
 
-  const totalRevenue = orders.reduce((sum, o) => sum + (Number(o.subtotal) || 0), 0)
-  const placedCount = orders.filter((o) => o.status === 'placed').length
-  const shippedCount = orders.filter((o) => o.status === 'shipped').length
-  const deliveredCount = orders.filter((o) => o.status === 'delivered').length
+  const totalRevenue = orders.reduce((sum, o) => {
+    if (o.totals?.totalPaise != null) return sum + Math.round(o.totals.totalPaise / 100)
+    return sum + (Number(o.subtotal) || 0)
+  }, 0)
+  const placedCount = orders.filter((o) => {
+    const st = o.fulfilmentStatus || o.status || ''
+    return st === 'placed' || st === 'confirmed' || st === 'processing'
+  }).length
+  const shippedCount = orders.filter((o) => (o.fulfilmentStatus || o.status) === 'shipped').length
+  const deliveredCount = orders.filter((o) => (o.fulfilmentStatus || o.status) === 'delivered').length
   const openEnquiries = enquiries.filter((e) => e.status !== 'resolved').length
   const ratings = orders.filter((o) => o.feedback?.rating).map((o) => o.feedback.rating)
   const avgRating = ratings.length
@@ -164,11 +200,11 @@ export default function OverviewPage() {
           to="/admin/enquiries"
         />
         <MetricCard
-          title="Active Discount"
-          value={discountActive ? `${discountPercent}% OFF` : 'Off'}
-          subtitle={discountActive ? discountLabel : 'Standard orchard pricing'}
+          title={isFirebaseAdmin ? 'Location Pricing' : 'Active Discount'}
+          value={isFirebaseAdmin ? 'Per-SKU' : discountActive ? `${discountPercent}% OFF` : 'Off'}
+          subtitle={isFirebaseAdmin ? 'Actual vs discounted ₹ by city' : discountActive ? discountLabel : 'Standard orchard pricing'}
           icon={Percent}
-          accent={discountActive ? 'bg-[#E8AB37] text-[#2C1A10]' : 'bg-[#EBE7DC] text-[#66584D]'}
+          accent={isFirebaseAdmin || discountActive ? 'bg-[#E8AB37] text-[#2C1A10]' : 'bg-[#EBE7DC] text-[#66584D]'}
           to="/admin/pricing"
         />
         <MetricCard
@@ -222,38 +258,65 @@ export default function OverviewPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#D6CEBF]">
-              {recentOrders.map((order) => (
-                <tr key={order.id} className="transition-colors hover:bg-[#EBE7DC]/40">
-                  <td className="px-6 py-4 font-semibold text-[#2C1A10]">
-                    {order.id}
-                  </td>
-                  <td className="px-4 py-4">
-                    <p className="font-medium text-[#2C1A10]">{order.userName || 'Guest'}</p>
-                    <p className="text-[12.5px] text-[#66584D]">{order.address?.phone || order.userEmail}</p>
-                  </td>
-                  <td className="px-4 py-4 text-[#6B3E26]">{order.district}</td>
-                  <td className="px-4 py-4 text-[#66584D]">
-                    {(order.items || []).map((i) => `${i.name}${i.size ? ` (${i.size})` : i.subtitle ? ` (${i.subtitle})` : ''} ×${i.quantity}`).join(', ')}
-                  </td>
-                  <td className="px-4 py-4 font-semibold tabular-nums text-[#2C1A10]">
-                    {formatINR(order.subtotal)}
-                  </td>
-                  <td className="px-6 py-4">
-                    <select
-                      aria-label={`Delivery status for ${order.id}`}
-                      value={order.status}
-                      onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                      className={`cursor-pointer rounded-full border px-3 py-1.5 text-[12.5px] font-semibold focus:outline-none ${STATUS_STYLE[order.status] || ''}`}
-                    >
-                      {ORDER_STATUSES.map((s) => (
-                        <option key={s} value={s} className="bg-white text-[#2C1A10]">
-                          {STATUS_TEXT[s]}
-                        </option>
-                      ))}
-                    </select>
+              {recentOrders.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-10 text-center text-[#66584D]">
+                    {isFirebaseAdmin ? 'No paid active orders in Firestore yet.' : 'No orders yet.'}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                recentOrders.map((order) => {
+                  const displayId = order.orderNumber || order.id
+                  const displayName = order.customer?.name || order.userName || 'Guest'
+                  const displayPhone = order.customer?.mobile || order.address?.phone || order.userEmail || ''
+                  const displayLoc = order.location?.name || order.district || '—'
+                  const displayAmount = order.totals?.totalPaise != null
+                    ? formatPaiseINR(order.totals.totalPaise)
+                    : formatINR(order.subtotal)
+                  const displayStatus = order.fulfilmentStatus || order.status || 'confirmed'
+                  return (
+                    <tr key={order.id} className="transition-colors hover:bg-[#EBE7DC]/40">
+                      <td className="px-6 py-4 font-semibold text-[#2C1A10]">
+                        {displayId}
+                      </td>
+                      <td className="px-4 py-4">
+                        <p className="font-medium text-[#2C1A10]">{displayName}</p>
+                        <p className="text-[12.5px] text-[#66584D]">{displayPhone}</p>
+                      </td>
+                      <td className="px-4 py-4 text-[#6B3E26]">{displayLoc}</td>
+                      <td className="px-4 py-4 text-[#66584D]">
+                        {(order.items || []).map((i) => `${i.productName || i.name}${i.variantLabel || i.size ? ` (${i.variantLabel || i.size})` : i.subtitle ? ` (${i.subtitle})` : ''} ×${i.quantity}`).join(', ')}
+                      </td>
+                      <td className="px-4 py-4 font-semibold tabular-nums text-[#2C1A10]">
+                        {displayAmount}
+                      </td>
+                      <td className="px-6 py-4">
+                        {isFirebaseAdmin ? (
+                          <Link
+                            to="/admin/orders"
+                            className="inline-flex rounded-full border border-[#D6CEBF] bg-[#EBE7DC] px-3 py-1 text-[12px] font-semibold text-[#2C1A10] hover:border-[#C97A16]"
+                          >
+                            {displayStatus}
+                          </Link>
+                        ) : (
+                          <select
+                            aria-label={`Delivery status for ${displayId}`}
+                            value={order.status}
+                            onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                            className={`cursor-pointer rounded-full border px-3 py-1.5 text-[12.5px] font-semibold focus:outline-none ${STATUS_STYLE[order.status] || ''}`}
+                          >
+                            {ORDER_STATUSES.map((s) => (
+                              <option key={s} value={s} className="bg-white text-[#2C1A10]">
+                                {STATUS_TEXT[s]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
             </tbody>
           </table>
         </div>

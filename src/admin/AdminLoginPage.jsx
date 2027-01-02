@@ -3,13 +3,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import { SITE_CONFIG } from '../config/siteConfig'
+import logoFooter from '../assets/logo-footer.webp'
 import { backendStatus } from '../services/firebaseService'
 import { useAdminAuth } from './AdminAuthContext'
 
 export default function AdminLoginPage() {
-  const { isAdminAuthenticated, login } = useAdminAuth()
+  const { isAdminAuthenticated, isFirebaseAdmin, accessDeniedMessage, login, loginWithGoogle } = useAdminAuth()
   const navigate = useNavigate()
-  const [email, setEmail] = useState(backendStatus.isFirebaseConfigured ? '' : 'admin@ratnasagar.in')
+  const [email, setEmail] = useState(isFirebaseAdmin ? '' : 'admin@ratnasagar.in')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [error, setError] = useState('')
@@ -26,6 +27,18 @@ export default function AdminLoginPage() {
     setError('')
     setSubmitting(true)
     const res = await login({ email, password })
+    setSubmitting(false)
+    if (!res.ok) {
+      setError(res.error)
+      return
+    }
+    navigate('/admin', { replace: true })
+  }
+
+  const handleGoogleAdmin = async () => {
+    setError('')
+    setSubmitting(true)
+    const res = await loginWithGoogle()
     setSubmitting(false)
     if (!res.ok) {
       setError(res.error)
@@ -51,23 +64,38 @@ export default function AdminLoginPage() {
         transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
         className="w-full max-w-[440px] overflow-hidden rounded-[28px] border border-[#D6CEBF] bg-[#F6F3EC] shadow-[0_24px_60px_rgba(44,26,16,0.12)]"
       >
-        <div className="bg-[#2C1A10] px-8 py-7 text-center text-[#F6F3EC]">
-          <div className="mx-auto mb-3 inline-flex items-center rounded-[14px] bg-[#F6F3EC] px-3 py-1.5">
-            <img
-              src={SITE_CONFIG.logoUrl}
-              alt={SITE_CONFIG.brandName}
-              className="h-[44px] w-auto object-contain"
-            />
-          </div>
-          <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] font-bold tracking-[0.12em] text-[#E8AB37] uppercase">
+        <div className="flex flex-col items-center bg-[#2C1A10] px-8 pt-7 pb-6 text-center text-[#F6F3EC]">
+          <img
+            src={logoFooter}
+            alt={SITE_CONFIG.brandName}
+            className="mx-auto h-[92px] w-auto object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+          />
+          <p className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full border border-[#E8AB37]/30 bg-[#3B2316] px-3.5 py-1 text-[11.5px] font-bold tracking-[0.12em] text-[#E8AB37] uppercase">
             <ShieldCheck size={14} /> Admin Control Console
           </p>
-          <h1 className="mt-1 font-editorial-semi text-[28px] leading-tight">
+          <h1 className="mt-2 font-editorial-semi text-[28px] leading-tight">
             Owner sign in
           </h1>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-7 sm:p-8">
+          {isFirebaseAdmin && (
+            <div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleGoogleAdmin}
+                className="flex h-[48px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-[#D6CEBF] bg-white px-4 text-[14.5px] font-semibold text-[#2C1A10] hover:border-[#6B3E26] disabled:opacity-60"
+              >
+                <span>Continue with Google (Admin)</span>
+              </button>
+              <div className="my-3 flex items-center gap-2 text-[11.5px] font-semibold text-[#66584D]">
+                <span className="h-px flex-1 bg-[#D6CEBF]" />
+                <span>OR</span>
+                <span className="h-px flex-1 bg-[#D6CEBF]" />
+              </div>
+            </div>
+          )}
           <div>
             <label htmlFor="admin-email" className="mb-1.5 block text-[14px] font-semibold text-[#2C1A10]">
               Admin email
@@ -111,9 +139,9 @@ export default function AdminLoginPage() {
             </div>
           </div>
 
-          {error && (
+          {(error || accessDeniedMessage) && (
             <p className="rounded-[12px] bg-[#F4D8CC] px-3.5 py-2.5 text-[13.5px] font-medium text-[#9E2711]">
-              {error}
+              {error || accessDeniedMessage}
             </p>
           )}
 

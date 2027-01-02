@@ -36,6 +36,9 @@
   "@tailwindcss/vite": "^4.3.5",
   
     
+  "firebase": "^13.5.1",
+  
+    
   "framer-motion": "^15.0.3",
   
     

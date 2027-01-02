@@ -35,7 +35,7 @@ const NAV_LINKS = [
 ]
 
 export default function AdminLayout() {
-  const { admin, isAdminAuthenticated, logout } = useAdminAuth()
+  const { admin, authReady, isAdminAuthenticated, isFirebaseAdmin, logout } = useAdminAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -45,10 +45,18 @@ export default function AdminLayout() {
   }, [pathname])
 
   useEffect(() => {
-    if (!isAdminAuthenticated) {
+    if (authReady && !isAdminAuthenticated) {
       navigate('/admin/login', { replace: true })
     }
-  }, [isAdminAuthenticated, navigate])
+  }, [authReady, isAdminAuthenticated, navigate])
+
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#EBE7DC] text-[#2C1A10]">
+        <div className="h-9 w-9 animate-spin rounded-full border-4 border-[#D6CEBF] border-t-[#E8AB37]" />
+      </div>
+    )
+  }
 
   if (!isAdminAuthenticated) return null
 
@@ -195,7 +203,7 @@ export default function AdminLayout() {
             © {new Date().getFullYear()} {SITE_CONFIG.brandName} · Admin Console ({admin?.email})
           </span>
           <span className="rounded-full bg-[#E1EAE0] px-3 py-0.5 text-[12px] font-semibold text-[#234B26]">
-            Firebase-Ready Local Store
+            {isFirebaseAdmin ? 'Live Firebase · asia-south1' : 'Local Demo Store'}
           </span>
         </div>
       </footer>

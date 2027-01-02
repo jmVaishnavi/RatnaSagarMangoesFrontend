@@ -12,13 +12,52 @@ import JarCutout from './JarCutout'
 export default function Pricing() {
   const { addItem } = useCart()
   const { isAuthenticated } = useAuth()
-  const { district, isServiceable, openPicker } = useLocationContext()
+  const { district, districtName, isServiceable, openPicker, liveCatalogue, usingLiveLocations } = useLocationContext()
   const { config } = usePricing()
   const navigate = useNavigate()
-  const bundles = getPricingBundles(district).map((b) => {
+  const liveAlphonso =
+    (liveCatalogue || []).find(
+      (c) =>
+        String(c.productId || '').toLowerCase() === 'alphonso' &&
+        String(c.variantLabel || '').toLowerCase().includes('medium')
+    ) ||
+    (liveCatalogue || []).find((c) => String(c.productId || '').toLowerCase() === 'alphonso') ||
+    (liveCatalogue || [])[0] ||
+    null
+
+  const bundles = getPricingBundles(districtName).map((b, idx) => {
+    if (usingLiveLocations && liveAlphonso) {
+      const dozCount = idx === 1 ? 6 : idx === 2 ? 2 : 1
+      const unitOrig = Math.round((Number(liveAlphonso.actualPricePaise) || 0) / 100)
+      const unitFinal = Math.round((Number(liveAlphonso.discountedPricePaise) || 0) / 100)
+      const pct = unitOrig > unitFinal && unitOrig > 0 ? Math.round(((unitOrig - unitFinal) / unitOrig) * 100) : 0
+      return {
+        ...b,
+        price: unitFinal * dozCount,
+        originalPrice: unitOrig * dozCount,
+        hasDiscount: unitOrig > unitFinal,
+        badge: pct > 0 ? `${pct}% OFF` : b.badge,
+        subtitle: `${liveAlphonso.productName} · ${liveAlphonso.variantLabel} × ${dozCount} doz`,
+        dozCount,
+        cartProduct: {
+          id: liveAlphonso.catalogItemId,
+          catalogItemId: liveAlphonso.catalogItemId,
+          productId: liveAlphonso.productId,
+          varietyId: liveAlphonso.varietyId,
+          name: liveAlphonso.productName,
+          size: liveAlphonso.variantLabel,
+          subtitle: `${liveAlphonso.variantLabel}${liveAlphonso.weight ? ` (${liveAlphonso.weight})` : ''} · ${districtName}`,
+          weight: `${dozCount} Dozen`,
+          price: unitFinal,
+          image: liveAlphonso.imageUrl || b.image,
+          slug: liveAlphonso.slug || 'alphonso',
+        },
+      }
+    }
     const info = applyDiscount(b.price, config)
     return {
       ...b,
+      dozCount: 1,
       price: info.final,
       originalPrice: info.original,
       hasDiscount: info.hasDiscount,
@@ -41,7 +80,7 @@ export default function Pricing() {
       })
       return
     }
-    addItem(plan.cartProduct, 1)
+    addItem(plan.cartProduct, plan.dozCount || 1)
   }
 
   return (
@@ -54,7 +93,7 @@ export default function Pricing() {
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           className="mx-auto mb-14 max-w-[680px] text-center"
         >
-          <p className="type-eyebrow mb-3">Box options · {district === 'Other' ? 'Pune base rates' : district}</p>
+          <p className="type-eyebrow mb-3">Box options · {district === 'Other' ? 'Pune base rates' : districtName}</p>
           <h2 className="type-h2 text-[#2C1A10]">Select your box size.</h2>
           <p className="mt-5 text-[18px] leading-[1.52] text-[#66584D] md:text-[20px]">
             Available in 1 dozen, 2 dozen and family value crates. Delivery charges are included for Pune and Bangalore orders.

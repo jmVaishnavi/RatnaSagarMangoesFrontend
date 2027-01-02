@@ -10,12 +10,26 @@ export default function CrowdCalculator() {
   const [people, setPeople] = useState(6)
   const [size, setSize] = useState('Medium')
   const { addItem } = useCart()
-  const { isServiceable, openPicker, district } = useLocationContext()
+  const { isServiceable, openPicker, districtName, liveCatalogue } = useLocationContext()
   const { getPriceInfo, discountLabel } = usePricing()
 
   const alphonso = PRODUCTS[0]
   const sizeInfo = alphonso.sizes[size]
-  const priceInfo = getPriceInfo('alphonso', size, district, getUnitPrice(alphonso, size, district))
+  const liveMatch = (liveCatalogue || []).find(
+    (c) =>
+      String(c.productId || '').toLowerCase() === 'alphonso' &&
+      String(c.variantLabel || '').toLowerCase().includes(size.toLowerCase())
+  )
+  const priceInfo = liveMatch
+    ? {
+        original: Math.round(liveMatch.actualPricePaise / 100),
+        final: Math.round(liveMatch.discountedPricePaise / 100),
+        discountPercent:
+          liveMatch.actualPricePaise > liveMatch.discountedPricePaise
+            ? Math.round(((liveMatch.actualPricePaise - liveMatch.discountedPricePaise) / liveMatch.actualPricePaise) * 100)
+            : 0,
+      }
+    : getPriceInfo('alphonso', size, districtName, getUnitPrice(alphonso, size, districtName))
   const unitPrice = priceInfo.final
   const originalUnitPrice = priceInfo.original
   // Estimate ~2.5 mangoes per person for a week of enjoyment
@@ -33,14 +47,16 @@ export default function CrowdCalculator() {
     }
     addItem(
       {
-        id: `alphonso-${size}-${district}`,
-        productId: 'alphonso',
-        name: 'Alphonso',
-        size,
-        subtitle: `${size} (${sizeInfo.weight}) · ${district}`,
+        id: liveMatch ? liveMatch.catalogItemId : `alphonso-${size}-${districtName}`,
+        catalogItemId: liveMatch ? liveMatch.catalogItemId : null,
+        productId: liveMatch ? liveMatch.productId : 'alphonso',
+        varietyId: liveMatch ? liveMatch.varietyId : null,
+        name: liveMatch ? liveMatch.productName : 'Alphonso',
+        size: liveMatch ? liveMatch.variantLabel : size,
+        subtitle: `${size} (${sizeInfo.weight}) · ${districtName}`,
         weight: sizeInfo.packNote,
         price: unitPrice,
-        image: alphonso.image,
+        image: liveMatch?.imageUrl || alphonso.image,
         slug: 'alphonso',
       },
       dozensNeeded

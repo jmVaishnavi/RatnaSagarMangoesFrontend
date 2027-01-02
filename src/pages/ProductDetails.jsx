@@ -19,24 +19,47 @@ export default function ProductDetails() {
   const [qty, setQty] = useState(1)
   const { addItem } = useCart()
   const { isAuthenticated } = useAuth()
-  const { district, isServiceable, openPicker, customCity } = useLocationContext()
+  const { district, districtName, isServiceable, openPicker, customCity, liveCatalogue, usingLiveLocations } = useLocationContext()
   const { getPriceInfo } = usePricing()
   const navigate = useNavigate()
 
+  const hasLiveCatalogue = Boolean(usingLiveLocations && liveCatalogue && liveCatalogue.length > 0)
+  const liveMatch = (liveCatalogue || []).find(
+    (c) =>
+      String(c.productId || '').toLowerCase() === product.id.toLowerCase() &&
+      String(c.variantLabel || '').toLowerCase().includes(size.toLowerCase())
+  )
   const sizeInfo = product.sizes[size] || product.sizes.Medium
-  const priceInfo = getPriceInfo(product.id, size, district, getUnitPrice(product, size, district))
+  const priceInfo = liveMatch
+    ? {
+        original: Math.round(liveMatch.actualPricePaise / 100),
+        final: Math.round(liveMatch.discountedPricePaise / 100),
+        discountPercent:
+          liveMatch.actualPricePaise > liveMatch.discountedPricePaise
+            ? Math.round(((liveMatch.actualPricePaise - liveMatch.discountedPricePaise) / liveMatch.actualPricePaise) * 100)
+            : 0,
+        hasDiscount: liveMatch.actualPricePaise > liveMatch.discountedPricePaise,
+        inStock: liveMatch.isOrderable !== false,
+      }
+    : hasLiveCatalogue
+      ? { original: 0, final: 0, discountPercent: 0, hasDiscount: false, inStock: false }
+      : getPriceInfo(product.id, size, districtName, getUnitPrice(product, size, districtName))
   const unitPrice = priceInfo.final
+  const inStock = priceInfo.inStock !== false
+  const displayImage = liveMatch?.imageUrl || product.image
   const related = PRODUCTS.filter((p) => p.id !== product.id)
 
   const buildCartItem = () => ({
-    id: `${product.id}-${size}-${district}`,
-    productId: product.id,
-    name: product.name,
-    size,
-    subtitle: `${size} (${sizeInfo.weight}) · ${district}`,
+    id: liveMatch ? liveMatch.catalogItemId : `${product.id}-${size}-${districtName}`,
+    catalogItemId: liveMatch ? liveMatch.catalogItemId : null,
+    productId: liveMatch ? liveMatch.productId : product.id,
+    varietyId: liveMatch ? liveMatch.varietyId : null,
+    name: liveMatch ? liveMatch.productName : product.name,
+    size: liveMatch ? liveMatch.variantLabel : size,
+    subtitle: `${size} (${sizeInfo.weight}) · ${districtName}`,
     weight: sizeInfo.packNote,
     price: unitPrice,
-    image: product.image,
+    image: displayImage,
     slug: product.slug,
   })
 
@@ -193,7 +216,7 @@ export default function ProductDetails() {
               >
                 <MapPin size={15} className="text-[#234B26]" />
                 <span>
-                  Delivery: {district === 'Other' ? 'Other city (WhatsApp)' : `${district} (delivery included)`}
+                  Delivery: {district === 'Other' ? 'Other city (WhatsApp)' : `${districtName} (delivery included)`}
                 </span>
               </button>
 
@@ -220,17 +243,19 @@ export default function ProductDetails() {
                     </div>
                     <button
                       type="button"
+                      disabled={!inStock}
                       onClick={handleAdd}
-                      className="btn-gold h-[54px] flex-1 cursor-pointer px-8 text-[17px] tabular-nums"
+                      className="btn-gold h-[54px] flex-1 cursor-pointer px-8 text-[17px] tabular-nums disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Add to cart · {formatINR(unitPrice * qty)}
+                      {!inStock ? `Unavailable in ${districtName}` : `Add to cart · ${formatINR(unitPrice * qty)}`}
                     </button>
                   </div>
 
                   <button
                     type="button"
+                    disabled={!inStock}
                     onClick={handleBuyNow}
-                    className="btn-crate-outline mt-3 h-[52px] w-full cursor-pointer text-[16px]"
+                    className="btn-crate-outline mt-3 h-[52px] w-full cursor-pointer text-[16px] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Order now
                   </button>
@@ -328,7 +353,7 @@ export default function ProductDetails() {
                       </h3>
                       <p className="text-[15px] text-[#66584D]">{item.shortNote}</p>
                       <p className="mt-2 text-[16px] font-semibold text-[#2C1A10]">
-                        From {formatINR(getUnitPrice(item, 'Small', district))}
+                        From {formatINR(getUnitPrice(item, 'Small', districtName))}
                       </p>
                     </div>
                   </Link>

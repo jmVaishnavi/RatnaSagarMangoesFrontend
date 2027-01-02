@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BarChart3, CheckCircle2, Clock3, MapPin, Package, Star, Truck } from 'lucide-react'
 import { enquiryService, orderService, STORE_UPDATE_EVENT } from '../services/firebaseService'
+import { adminFetchOrders } from '../services/firestore/adminApi'
+import { useAdminAuth } from './AdminAuthContext'
 import { formatINR } from '../data/products'
 
 function BarRow({ label, value, display, max, barClass = 'bg-[#E8AB37]' }) {
@@ -22,13 +24,27 @@ function BarRow({ label, value, display, max, barClass = 'bg-[#E8AB37]' }) {
 }
 
 export default function AnalyticsPage() {
+  const { isFirebaseAdmin } = useAdminAuth()
   const [orders, setOrders] = useState([])
   const [enquiries, setEnquiries] = useState([])
 
-  const loadData = useCallback(() => {
+  const loadData = useCallback(async () => {
+    if (isFirebaseAdmin) {
+      const ordRes = await adminFetchOrders()
+      if (ordRes.ok) {
+        setOrders(
+          ordRes.orders.filter((o) => {
+            const st = String(o.payment?.status || o.paymentStatus || '').toLowerCase()
+            return st === 'paid' || st === 'captured'
+          })
+        )
+      }
+      setEnquiries([])
+      return
+    }
     setOrders(orderService.getAllOrders())
     setEnquiries(enquiryService.getAll())
-  }, [])
+  }, [isFirebaseAdmin])
 
   useEffect(() => {
     loadData()
@@ -37,41 +53,57 @@ export default function AnalyticsPage() {
   }, [loadData])
 
   const stats = useMemo(() => {
-    const totalRevenue = orders.reduce((s, o) => s + (Number(o.subtotal) || 0), 0)
+    const orderTotalRupees = (o) =>
+      o.totals?.totalPaise != null ? Math.round(o.totals.totalPaise / 100) : Number(o.subtotal) || 0
+    const totalRevenue = orders.reduce((s, o) => s + orderTotalRupees(o), 0)
     const avgOrderValue = orders.length ? Math.round(totalRevenue / orders.length) : 0
 
     const byStatus = { placed: 0, shipped: 0, delivered: 0 }
     const byDistrict = { Pune: { count: 0, revenue: 0 }, Bangalore: { count: 0, revenue: 0 } }
     const byVariety = { Alphonso: { boxes: 0, revenue: 0 }, Pairi: { boxes: 0, revenue: 0 }, Devgad: { boxes: 0, revenue: 0 } }
     const bySize = { Small: 0, Medium: 0, Large: 0 }
-    const byPayment = { UPI: 0, Card: 0, 'Net Banking': 0 }
+    const byPayment = { UPI: 0, Card: 0, 'Net Banking': 0, Razorpay: 0 }
     const feedbackList = []
 
     orders.forEach((o) => {
-      if (byStatus[o.status] !== undefined) byStatus[o.status] += 1
-      const dKey = o.district === 'Bangalore' ? 'Bangalore' : 'Pune'
+      const st = o.fulfilmentStatus || o.status || ''
+      if (st === 'placed' || st === 'confirmed' || st === 'processing') byStatus.placed += 1
+      else if (st === 'shipped') byStatus.shipped += 1
+      else if (st === 'delivered') byStatus.delivered += 1
+
+      const locRaw = String(o.location?.name || o.location?.locationId || o.district || '').toLowerCase()
+      const dKey = locRaw.includes('bangalore') || locRaw.includes('bengaluru') ? 'Bangalore' : 'Pune'
       byDistrict[dKey].count += 1
-      byDistrict[dKey].revenue += Number(o.subtotal) || 0
+      byDistrict[dKey].revenue += orderTotalRupees(o)
+
       if (byPayment[o.paymentMethod] !== undefined) byPayment[o.paymentMethod] += 1
+      else if (o.payment?.provider === 'razorpay' || o.payment?.razorpayOrderId) byPayment.Razorpay += 1
 
       ;(o.items || []).forEach((item) => {
         const qty = Number(item.quantity) || 1
-        const rev = (Number(item.price) || 0) * qty
+        const rev =
+          item.lineTotalPaise != null
+            ? Math.round(item.lineTotalPaise / 100)
+            : (Number(item.price) || 0) * qty
+        const itemTitle = item.productName || item.name || ''
         const vName = ['Alphonso', 'Pairi', 'Devgad'].find((v) =>
-          String(item.name || '').toLowerCase().includes(v.toLowerCase())
+          String(itemTitle).toLowerCase().includes(v.toLowerCase())
         )
         if (vName) {
           byVariety[vName].boxes += qty
           byVariety[vName].revenue += rev
         }
-        if (bySize[item.size] !== undefined) bySize[item.size] += qty
+        const szLabel = String(item.variantLabel || item.size || '').toLowerCase()
+        if (szLabel.includes('small')) bySize.Small += qty
+        else if (szLabel.includes('medium')) bySize.Medium += qty
+        else if (szLabel.includes('large') || szLabel.includes('king')) bySize.Large += qty
       })
 
       if (o.feedback?.rating) {
         feedbackList.push({
           orderId: o.id,
-          name: o.userName || 'Customer',
-          district: o.district,
+          name: o.userName || o.customer?.name || 'Customer',
+          district: o.location?.name || o.district,
           ...o.feedback,
         })
       }
@@ -211,7 +243,7 @@ export default function AnalyticsPage() {
             <p className="mb-3 text-[13px] font-bold tracking-[0.06em] text-[#6B3E26] uppercase">
               Enquiry Funnel
             </p>
-            <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
               <div className="rounded-[14px] bg-[#F4D8CC]/70 p-3">
                 <p className="font-editorial text-[26px] leading-none text-[#9E2711] tabular-nums">{stats.enqNew}</p>
                 <p className="mt-1 text-[12px] font-semibold text-[#6B3E26]">New</p>
@@ -257,7 +289,7 @@ export default function AnalyticsPage() {
             <p className="mb-3 text-[13px] font-bold tracking-[0.06em] text-[#6B3E26] uppercase">
               Online Payment Modes
             </p>
-            <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
               {Object.entries(stats.byPayment).map(([method, count]) => (
                 <div key={method} className="rounded-[14px] border border-[#D6CEBF] bg-[#EBE7DC] p-3">
                   <p className="font-editorial text-[26px] leading-none text-[#2C1A10] tabular-nums">{count}</p>
